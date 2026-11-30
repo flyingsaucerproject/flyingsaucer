@@ -26,8 +26,12 @@ public class TestUtils {
     }
 
     public static String pageContent(byte[] pdf) throws IOException {
+        return pageContent(pdf, 1);
+    }
+
+    public static String pageContent(byte[] pdf, int pageNumber) throws IOException {
         try (PdfReader reader = new PdfReader(pdf)) {
-            return new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1);
+            return new String(reader.getPageContent(pageNumber), StandardCharsets.ISO_8859_1);
         }
     }
 
