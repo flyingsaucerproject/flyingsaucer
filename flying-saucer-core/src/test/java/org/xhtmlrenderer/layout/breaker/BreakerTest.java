@@ -434,6 +434,43 @@ class BreakerTest {
         assertThat(context.isEndsOnNL()).isTrue();
     }
 
+    /**
+     * A last part made only of spaces leaves the text before it the sum of its parts, as everywhere else: the text
+     * measured whole would not fit.
+     */
+    @Test
+    void aLineEndingWithAPartMadeOnlyOfSpacesFitsByItsParts() {
+        when(sharedContext.getLineBreakingStrategy()).thenReturn((text, lang, s) -> breakPoints(
+                new BreakPoint(3), new BreakPoint(6), new BreakPoint(7)));
+
+        LineBreakContext context = new LineBreakContext("ab cd \u2003", null);
+        // "ab " + "cd" is 17 + 11, "ab cd" measured whole 29. The spaces after it hang: " " + "\u2003" add 6 + 5.
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(7);
+        assertThat(context.getWidth()).isEqualTo(17 + 17 + 5);
+        assertThat(context.hangingWidth()).isEqualTo(6 + 5);
+        assertThat(context.isNeedsNewLine()).isFalse();
+    }
+
+    /**
+     * Where spaces disappear after the hanging ones, the line measures its text again whole: the hanging spaces count
+     * from that width, so that the line less them is as wide as its text by its parts.
+     */
+    @Test
+    void theHangingSpacesCountFromTheTextMeasuredAgainWhole() {
+        when(sharedContext.getLineBreakingStrategy()).thenReturn((text, lang, s) -> breakPoints(
+                new BreakPoint(3), new BreakPoint(7)));
+
+        LineBreakContext context = new LineBreakContext("ab cd\u2003 ", null);
+        // The final space disappears, and "ab cd\u2003" measures 35 whole. Its text "ab " + "cd" is 17 + 11.
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(7);
+        assertThat(context.hangingWidth()).isEqualTo(35 - (17 + 11));
+        assertThat(context.isNeedsNewLine()).isFalse();
+    }
+
     private static int width(String text) {
         return Math.max(0, 6 * text.codePointCount(0, text.length()) - 1);
     }
