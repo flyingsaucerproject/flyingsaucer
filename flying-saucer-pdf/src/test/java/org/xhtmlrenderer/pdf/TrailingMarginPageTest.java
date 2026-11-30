@@ -108,6 +108,27 @@ class TrailingMarginPageTest {
         assertThat(pages("<p style='margin: 0'>The first line</p><div style='page-break-before: always'></div>")).hasSize(2);
     }
 
+    /** A minimum height of the root in percent resolves to 0: the margins in the root add no page. */
+    @Test
+    void aMinimumHeightOfTheRootInPercentAddsNoPageForAMargin() {
+        assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0 0 100pt'>The last line</p>",
+                "html { min-height: 100%; }")).hasSize(1);
+    }
+
+    /** A minimum height of the root above the content: the margins after the content add no page. */
+    @Test
+    void aMinimumHeightOfTheRootAboveTheContentAddsNoPageForAMargin() {
+        assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0 0 100pt'>The last line</p>",
+                "html { min-height: 400pt; }")).hasSize(1);
+    }
+
+    /** The overflow of the root applies to the viewport: the root does not hold the margins of its children. */
+    @Test
+    void theOverflowOfTheRootAddsNoPageForAMargin() {
+        assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0 0 100pt'>The last line</p>",
+                "html { overflow: hidden; }")).hasSize(1);
+    }
+
     private static List<PageBox> pages(String body) {
         return pages(body, "");
     }

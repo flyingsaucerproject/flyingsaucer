@@ -324,13 +324,11 @@ public final class Layer {
         int bottom;
         if (isRootLayer()) {
             // The border box of the root holds the margins of its children. It counts only where it ends with more than
-            // them, where it has a height or a minimum height of its own, or where it clips its children.
+            // them: a bottom border or padding, or a height of its own. Its overflow applies to the viewport, not to it.
             CalculatedStyle style = master.getStyle();
-            boolean ownExtent = !style.isAutoHeight() || style.asFloat(CSSName.MIN_HEIGHT) > 0
-                    || style.isOverflowApplies() && !style.isOverflowVisible()
-                    || master.getBorder(c).bottom() > 0 || master.getPadding(c).bottom() > 0;
-            bottom = ownExtent ? borderBottom(c, master) : 0;
-            bottom = Math.max(bottom, childrenBottom(c, master));
+            boolean ownExtent = !style.isAutoHeight() || master.getBorder(c).bottom() > 0 || master.getPadding(c).bottom() > 0;
+            bottom = ownExtent ? borderBottom(c, master) : minHeightBottom(c, master);
+            bottom = Math.max(bottom, childrenBottom(c, master, false));
         } else {
             bottom = contentBottom(c, master);
         }
@@ -352,12 +350,25 @@ public final class Layer {
             }
             return bottom;
         }
-        int bottom = Math.max(borderBottom(c, box), childrenBottom(c, box));
+        int bottom = Math.max(borderBottom(c, box), childrenBottom(c, box, true));
         if (box.getStyle() != null && box.getStyle().isForcePageBreakBefore()) {
             // A forced break moves the box to the next page: that page stays, even where the box has no height
             bottom = Math.max(bottom, box.getAbsY() + 1);
         }
         return bottom;
+    }
+
+    /**
+     * The bottom of the minimum height of the root, without the margins of its children. A percentage resolves to 0,
+     * as in the layout: the containing block of the root has no height of its own.
+     */
+    private static int minHeightBottom(CssContext c, Box root) {
+        int minHeight = root.getStyle().getMinHeight(c, 0);
+        if (minHeight <= 0) {
+            return 0;
+        }
+        Rectangle content = root.getContentAreaEdge(root.getAbsX(), root.getAbsY(), c);
+        return content.y + minHeight;
     }
 
     /** The bottom of the boxes in a line. An inline-block holds its own floats, which may overflow the line. */
@@ -374,10 +385,13 @@ public final class Layer {
         return bottom;
     }
 
-    /** The bottom of the children and floats of the box, where they may overflow it. */
-    private static int childrenBottom(CssContext c, Box box) {
+    /**
+     * The bottom of the children and floats of the box, where they may overflow it. The box clips them by its overflow
+     * only if {@code mayClip}: the overflow of the root applies to the viewport.
+     */
+    private static int childrenBottom(CssContext c, Box box, boolean mayClip) {
         CalculatedStyle style = box.getStyle();
-        if (style != null && style.isOverflowApplies() && !style.isOverflowVisible()) {
+        if (mayClip && style != null && style.isOverflowApplies() && !style.isOverflowVisible()) {
             return 0;
         }
         int bottom = 0;
