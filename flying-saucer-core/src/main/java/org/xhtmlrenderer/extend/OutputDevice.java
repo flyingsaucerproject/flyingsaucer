@@ -24,6 +24,7 @@ import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.derived.BorderPropertySet;
 import org.xhtmlrenderer.css.style.derived.FSLinearGradient;
+import org.xhtmlrenderer.css.value.FontSpecification;
 import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.Box;
 import org.xhtmlrenderer.render.FSFont;
@@ -60,6 +61,7 @@ public interface OutputDevice<T extends FSImage, FontType extends FSFont> {
     void drawDebugOutline(RenderingContext c, Box box, FSColor color);
 
     void setFont(FontType font);
+    void setFontSpecification(FontSpecification fs);
 
     void setColor(FSColor color);
     void setOpacity(float opacity);
