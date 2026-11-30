@@ -1,6 +1,9 @@
 package org.xhtmlrenderer.pdf;
 
 import org.junit.jupiter.api.Test;
+import org.xhtmlrenderer.render.PageBox;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,14 +17,14 @@ class TrailingMarginPageTest {
     /** The page holds 769.89pt: the paragraph ends at 710pt, its margin at 810pt. */
     @Test
     void aBottomMarginWhichDoesNotFitAddsNoPage() {
-        assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0 0 100pt'>The last line</p>")).isEqualTo(1);
+        assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0 0 100pt'>The last line</p>")).hasSize(1);
     }
 
     /** The bottom margin of the body collapses with the margin of its last paragraph. */
     @Test
     void aBottomMarginOfTheBodyWhichDoesNotFitAddsNoPage() {
         assertThat(pages("<div style='height: 700pt'></div><p style='margin: 0'>The last line</p>",
-                "body { margin-bottom: 100pt; }")).isEqualTo(1);
+                "body { margin-bottom: 100pt; }")).hasSize(1);
     }
 
     /** The case of the issue: on A4, the margins after the last paragraph reach the next page. */
@@ -48,50 +51,50 @@ class TrailingMarginPageTest {
     @Test
     void aBottomPaddingWhichDoesNotFitAddsAPage() {
         assertThat(pages("<div style='height: 700pt'></div>" +
-                "<p style='margin: 0; padding-bottom: 100pt; background: #ccc'>The last line</p>")).isEqualTo(2);
+                "<p style='margin: 0; padding-bottom: 100pt; background: #ccc'>The last line</p>")).hasSize(2);
     }
 
     /** An empty block is laid out, not only painted: the pages its height reaches stay. */
     @Test
     void anEmptyBlockWithAHeightAddsPages() {
-        assertThat(pages("<p style='margin: 0'>The first line</p><div style='height: 1000pt'></div>")).isEqualTo(2);
+        assertThat(pages("<p style='margin: 0'>The first line</p><div style='height: 1000pt'></div>")).hasSize(2);
     }
 
     /** A box positioned below the content keeps its page. */
     @Test
     void anAbsoluteBoxOnTheNextPageKeepsItsPage() {
-        assertThat(pages("<p>The first line</p><div style='position: absolute; top: 900pt'>Below</div>")).isEqualTo(2);
+        assertThat(pages("<p>The first line</p><div style='position: absolute; top: 900pt'>Below</div>")).hasSize(2);
     }
 
     /** An empty absolute box has no content but its own box: the page of that box stays. */
     @Test
     void anEmptyAbsoluteBoxOnTheNextPageKeepsItsPage() {
         assertThat(pages("<p>The first line</p>" +
-                "<div style='position: absolute; top: 900pt; width: 40pt; height: 40pt; background: #ccc'></div>")).isEqualTo(2);
+                "<div style='position: absolute; top: 900pt; width: 40pt; height: 40pt; background: #ccc'></div>")).hasSize(2);
     }
 
     /** The minimum height of the root is its own extent: the pages it reaches stay. */
     @Test
     void theMinimumHeightOfTheRootKeepsItsPages() {
         assertThat(pages("<p style='margin: 0'>The first line</p>",
-                "html { min-height: 900pt; } body { margin-bottom: 1000pt; }")).isEqualTo(2);
+                "html { min-height: 900pt; } body { margin-bottom: 1000pt; }")).hasSize(2);
     }
 
     /** A float in an inline-block overflows the line: the pages it reaches stay. */
     @Test
     void aFloatInAnInlineBlockKeepsItsPages() {
         assertThat(pages("<p style='margin: 0'><span style='display: inline-block; height: 10pt'>" +
-                "<span style='float: left; width: 40pt; height: 1000pt; background: #ccc'></span></span></p>")).isEqualTo(2);
+                "<span style='float: left; width: 40pt; height: 1000pt; background: #ccc'></span></span></p>")).hasSize(2);
     }
 
-    private static int pages(String body) {
+    private static List<PageBox> pages(String body) {
         return pages(body, "");
     }
 
-    private static int pages(String body, String css) {
+    private static List<PageBox> pages(String body, String css) {
         ITextRenderer renderer = new ITextRenderer();
         renderer.setDocumentFromString("<html><head><style>" + STYLE + css + "</style></head><body>" + body + "</body></html>");
         renderer.layout();
-        return renderer.getRootBox().getLayer().getPages().size();
+        return renderer.getRootBox().getLayer().getPages();
     }
 }
