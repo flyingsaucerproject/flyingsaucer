@@ -73,6 +73,35 @@ class TrailingMarginPageTest {
                 "<div style='position: absolute; top: 900pt; width: 40pt; height: 40pt; background: #ccc'></div>")).hasSize(2);
     }
 
+    /** An absolute box in the layer of a relative box keeps its page. */
+    @Test
+    void anAbsoluteBoxInARelativeBlockKeepsItsPage() {
+        assertThat(pages("<div style='position: relative'>The first line" +
+                "<div style='position: absolute; top: 900pt'>Below</div></div>")).hasSize(2);
+    }
+
+    /** The layer of a relative box counts without its margins. */
+    @Test
+    void aBottomMarginOfARelativeBlockAddsNoPage() {
+        assertThat(pages("<div style='height: 700pt'></div>" +
+                "<div style='position: relative; margin-bottom: 100pt'>The last line</div>")).hasSize(1);
+    }
+
+    /** An absolute box in a line of a relative box keeps its page. */
+    @Test
+    void anAbsoluteInlineBoxInARelativeBlockKeepsItsPage() {
+        assertThat(pages("<div style='position: relative'>The first line " +
+                "<span style='position: absolute; top: 900pt; height: 40pt'>Below</span></div>",
+                "body { margin-bottom: 1000pt; }")).hasSize(2);
+    }
+
+    /** An absolute box in a relative inline box keeps its page. */
+    @Test
+    void anAbsoluteBoxInARelativeInlineBoxKeepsItsPage() {
+        assertThat(pages("<p>The first line <span style='position: relative'>here" +
+                "<span style='position: absolute; top: 900pt'>Below</span></span></p>")).hasSize(2);
+    }
+
     /** The minimum height of the root is its own extent: the pages it reaches stay. */
     @Test
     void theMinimumHeightOfTheRootKeepsItsPages() {

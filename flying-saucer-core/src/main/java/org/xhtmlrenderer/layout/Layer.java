@@ -332,11 +332,21 @@ public final class Layer {
         } else {
             bottom = contentBottom(c, master);
         }
-        for (Layer child : getChildren()) {
+        return Math.max(bottom, absoluteDescendantsBottom(c, this));
+    }
+
+    /**
+     * The bottom of the absolute layers in the layer, also through the layers of relative boxes. The boxes of a
+     * relative layer are in the flow and count with it. A fixed layer repeats on each page: it adds no page.
+     */
+    private static int absoluteDescendantsBottom(CssContext c, Layer layer) {
+        int bottom = 0;
+        for (Layer child : layer.getChildren()) {
             CalculatedStyle style = child.getMaster().getStyle();
-            if (style != null && !style.isFixed() && style.isAbsolute()) {
-                bottom = Math.max(bottom, child.getContentBottom(c));
+            if (style == null || style.isFixed()) {
+                continue;
             }
+            bottom = Math.max(bottom, style.isAbsolute() ? child.getContentBottom(c) : absoluteDescendantsBottom(c, child));
         }
         return bottom;
     }
