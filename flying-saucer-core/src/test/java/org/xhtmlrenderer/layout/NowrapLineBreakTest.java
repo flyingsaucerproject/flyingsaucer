@@ -18,6 +18,7 @@ import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
 import static java.util.Objects.requireNonNull;
@@ -416,10 +417,8 @@ class NowrapLineBreakTest {
         if (box instanceof InlineLayoutBox inline && inline.getElement() != null && "span".equals(inline.getElement().getLocalName())) {
             return inline;
         }
-        List<Object> children = new ArrayList<>(box.getChildren());
-        if (box instanceof InlineLayoutBox inline) {
-            children.addAll(inline.getInlineChildren());
-        }
+        List<Object> children = Stream.concat(box.getChildren().stream(),
+                box instanceof InlineLayoutBox inline ? inline.getInlineChildren().stream() : Stream.empty()).toList();
         for (Object child : children) {
             if (child instanceof Box childBox) {
                 InlineLayoutBox span = findSpan(childBox);
