@@ -87,6 +87,27 @@ class TrailingMarginPageTest {
                 "<span style='float: left; width: 40pt; height: 1000pt; background: #ccc'></span></span></p>")).hasSize(2);
     }
 
+    /** A forced break after the last box breaks nothing: no content follows it (as Chromium does). */
+    @Test
+    void aForcedBreakAfterTheLastBoxAddsNoPage() {
+        assertThat(pages("<p>The first line</p><p style='page-break-after: always'>The last line</p>")).hasSize(1);
+        assertThat(pages("<p style='margin: 0; page-break-after: always'>The last line</p>")).hasSize(1);
+    }
+
+    /** A forced break between two boxes adds a page, the one after the last box adds none. */
+    @Test
+    void aForcedBreakAfterEachBoxAddsAPageBetweenThem() {
+        assertThat(pages("<p style='page-break-after: always'>The first line</p>" +
+                "<p style='page-break-after: always'>The last line</p>")).hasSize(2);
+    }
+
+    /** An empty box after a forced break is on the next page: that page stays, a blank last page for duplex printing. */
+    @Test
+    void anEmptyBoxAfterAForcedBreakKeepsItsPage() {
+        assertThat(pages("<p>The first line</p><div style='page-break-before: always'></div>")).hasSize(2);
+        assertThat(pages("<p style='margin: 0'>The first line</p><div style='page-break-before: always'></div>")).hasSize(2);
+    }
+
     private static List<PageBox> pages(String body) {
         return pages(body, "");
     }

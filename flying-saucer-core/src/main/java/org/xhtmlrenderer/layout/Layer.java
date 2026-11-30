@@ -352,7 +352,12 @@ public final class Layer {
             }
             return bottom;
         }
-        return Math.max(borderBottom(c, box), childrenBottom(c, box));
+        int bottom = Math.max(borderBottom(c, box), childrenBottom(c, box));
+        if (box.getStyle() != null && box.getStyle().isForcePageBreakBefore()) {
+            // A forced break moves the box to the next page: that page stays, even where the box has no height
+            bottom = Math.max(bottom, box.getAbsY() + 1);
+        }
+        return bottom;
     }
 
     /** The bottom of the boxes in a line. An inline-block holds its own floats, which may overflow the line. */
