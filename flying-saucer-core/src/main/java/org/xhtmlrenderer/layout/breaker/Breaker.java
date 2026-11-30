@@ -34,6 +34,8 @@ import org.xhtmlrenderer.layout.WhitespaceStripper;
 import org.xhtmlrenderer.render.FSFont;
 
 import java.text.BreakIterator;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A utility class that scans the text of a single inline box, looking for the
@@ -107,8 +109,8 @@ public class Breaker {
             // A space at the end of the line disappears or hangs (CSS Text 3, § 4.1.3): it counts only where text is glued
             // after it. A right border or padding after it keeps a space separator from hanging (CSS Text 3, § 8.2).
             Visible visible = gluedWidthAfter == 0
-                    ? visible(c, style, font, context.getMaster(), context.getStart(), context.getStart(), context.getEnd(),
-                            0, context.getWidth(), context.edgeAfterText())
+                    ? visible(c, style, font, context.getMaster(), context.getStart(), List.of(new Part(context.getStart(), 0)),
+                            context.getEnd(), context.getWidth(), context.edgeAfterText())
                     : new Visible(context.getWidth(), 0);
             context.setHangingWidth(visible.hanging());
             checkGluedWidthFits(context, visible.width(), avail, gluedWidthAfter);
@@ -177,26 +179,39 @@ public class Breaker {
      * spaces collapse, spaces, tabs and U+1680 disappear (CSS Text 3, § 4.1.2). Other spaces hang (§ 4.1.3), unless a
      * border or padding follows them ({@code edgeAfter}, § 8.2).
      * <p>
-     * The line is {@code width} wide with the spaces. Its last part starts at {@code partStart}, and the parts before it
-     * are {@code widthBefore} wide. The last part is measured without the spaces, as each measured text rounds its width
-     * up: its width less theirs may be too small.
+     * The line is {@code width} wide with the spaces, and made of {@code parts}. The text without the spaces adds up
+     * the parts before it and the start of the part it ends in, as the line does. Each measured text rounds its width
+     * up, so the text measured whole, or its width less that of the spaces, may differ.
      */
     private static Visible visible(LayoutContext c, CalculatedStyle style, FSFont font, String master, int start,
-                                   int partStart, int end, int widthBefore, int width, boolean edgeAfter) {
+                                   List<Part> parts, int end, int width, boolean edgeAfter) {
         int collapsedEnd = collapsesSpaces(style) ? collapsedEnd(master, start, end) : end;
         int visibleEnd = edgeAfter ? collapsedEnd : hangingEnd(master, start, collapsedEnd);
         if (visibleEnd == end) {
             return new Visible(width, 0);
         }
-        int visibleWidth = visibleEnd >= partStart
-                ? widthBefore + TextUtil.textWidth(c, style, font, master.substring(partStart, visibleEnd))
-                : TextUtil.textWidth(c, style, font, master.substring(start, visibleEnd));
+        int visibleWidth = partsWidthUpTo(c, style, font, master, parts, visibleEnd);
         if (visibleEnd == collapsedEnd) {
             return new Visible(visibleWidth, 0);
         }
-        // The collapsible spaces are removed from the line, and its text measured again whole (InlineText.trimTrailingSpace)
+        // The collapsible spaces are removed from the line, and its text measured again whole (InlineText.trimTrailingSpace).
+        // The hanging spaces are counted from that width: the line less them is then as wide as its text by its parts.
         int widthWithHanging = collapsedEnd == end ? width : TextUtil.textWidth(c, style, font, master.substring(start, collapsedEnd));
         return new Visible(visibleWidth, Math.max(0, widthWithHanging - visibleWidth));
+    }
+
+    /** The width of the line up to {@code end}: the parts before the one {@code end} is in, and the start of that one. */
+    private static int partsWidthUpTo(LayoutContext c, CalculatedStyle style, FSFont font, String master, List<Part> parts, int end) {
+        int i = parts.size() - 1;
+        while (i > 0 && parts.get(i).start() > end) {
+            i--;
+        }
+        Part part = parts.get(i);
+        return part.widthBefore() + TextUtil.textWidth(c, style, font, master.substring(part.start(), end));
+    }
+
+    /** A part of a line between two break points: where it starts, and the width of the parts before it. */
+    private record Part(int start, int widthBefore) {
     }
 
     /**
@@ -330,14 +345,11 @@ public class Breaker {
         int rightHanging = 0;
         int previousWidth = 0;
         int previousPosition = 0;
-        // The last part measured, and the width of the parts before it
-        int lastPartStart = start;
-        int lastWidthBefore = 0;
+        // The parts measured so far: a line has as many as it has break points, which the loop finds one by one
+        List<Part> parts = new ArrayList<>();
         while (bp != null && bp.position() != BreakIterator.DONE) {
             int partStart = start + previousPosition;
-            int widthBefore = previousWidth;
-            lastPartStart = partStart;
-            lastWidthBefore = widthBefore;
+            parts.add(new Part(partStart, previousWidth));
             String part = master.substring(partStart, start + bp.position());
             int partWidth = TextUtil.textWidth(c, style, f, part);
             // A hyphen is printed only where the line wraps, so neither the text after this break point nor a line
@@ -350,7 +362,7 @@ public class Breaker {
             int glued = atEnd ? gluedWidthAfter : 0;
             // The spaces before the break disappear or hang where the line ends there
             Visible visible = glued == 0 && !printsHyphen
-                    ? visible(c, style, f, master, start, partStart, start + previousPosition, widthBefore, widthWithHyphen,
+                    ? visible(c, style, f, master, start, parts, start + previousPosition, widthWithHyphen,
                             atEnd && context.edgeAfterText())
                     : new Visible(widthWithHyphen, 0);
             if (visible.width() + glued > avail) break;
@@ -368,13 +380,11 @@ public class Breaker {
         if (bp != null && bp.position() == BreakIterator.DONE) {
             String tail = master.substring(start + previousPosition);
             fitsWidth = previousWidth + (tail.isEmpty() ? 0 : TextUtil.textWidth(c, style, f, tail));
-            if (!tail.isEmpty()) {
-                lastPartStart = start + previousPosition;
-                lastWidthBefore = previousWidth;
+            if (!tail.isEmpty() || parts.isEmpty()) {
+                parts.add(new Part(start + previousPosition, previousWidth));
             }
             Visible visible = gluedWidthAfter == 0
-                    ? visible(c, style, f, master, start, lastPartStart, master.length(), lastWidthBefore, fitsWidth,
-                            context.edgeAfterText())
+                    ? visible(c, style, f, master, start, parts, master.length(), fitsWidth, context.edgeAfterText())
                     : new Visible(fitsWidth, 0);
             fits = visible.width() + gluedWidthAfter <= avail;
             fitsHanging = visible.hanging();
