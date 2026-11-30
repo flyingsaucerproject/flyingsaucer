@@ -15,6 +15,7 @@ import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
 import java.text.BreakIterator;
+import java.util.Arrays;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
@@ -40,6 +41,8 @@ final class InlineBoundaryBreaks {
     private final List<Styleable> content;
     private final int cbWidth;
     private final @Nullable Lead[] leads;
+    /** Whether an edge comes from each box on, before any other content: see {@link #edgeFrom(int)}. */
+    private final @Nullable Boolean[] edgesFrom;
 
     /**
      * The text of a box up to its first break point.
@@ -57,6 +60,7 @@ final class InlineBoundaryBreaks {
         this.content = content;
         this.cbWidth = cbWidth;
         this.leads = new Lead[content.size()];
+        this.edgesFrom = new Boolean[content.size()];
     }
 
     /** No break point between the text of the box at {@code index} and the text before it. */
@@ -93,20 +97,46 @@ final class InlineBoundaryBreaks {
      */
     @CheckReturnValue
     boolean edgeAfterText(int index) {
-        for (int i = index; i < content.size(); i++) {
-            Styleable child = content.get(i);
-            if (!(child instanceof InlineBox) && isTransparent(child)) {
-                continue; // out of the flow
-            }
-            if (!(child instanceof InlineBox box) || i > index && !disappears(box)) {
-                return false;
-            }
-            CalculatedStyle style = box.getStyle();
-            if (i > index && box.isStartsHere() && hasEdge(style, Edge.LEFT) || box.isEndsHere() && hasEdge(style, Edge.RIGHT)) {
-                return true;
-            }
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return edgeFrom(index + 1); // out of the flow
         }
-        return false;
+        if (!(child instanceof InlineBox box)) {
+            return false;
+        }
+        return box.isEndsHere() && hasEdge(box.getStyle(), Edge.RIGHT) || edgeFrom(index + 1);
+    }
+
+    /**
+     * A border or padding comes from the box at {@code index} on, before any other content. The boxes on the way all
+     * give the same answer, so each is checked once: the answer is kept for each of them.
+     */
+    private boolean edgeFrom(int index) {
+        int end = index;
+        Boolean edge = null;
+        while (edge == null && end < content.size()) {
+            edge = edgesFrom[end] != null ? edgesFrom[end] : edgeAt(end);
+            end++;
+        }
+        boolean found = Boolean.TRUE.equals(edge);
+        Arrays.fill(edgesFrom, index, end, found);
+        return found;
+    }
+
+    /** The box at {@code index} ends the search for an edge with that answer, or lets it go on ({@code null}). */
+    private @Nullable Boolean edgeAt(int index) {
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return null; // out of the flow
+        }
+        if (!(child instanceof InlineBox box) || !disappears(box)) {
+            return false;
+        }
+        CalculatedStyle style = box.getStyle();
+        if (box.isStartsHere() && hasEdge(style, Edge.LEFT) || box.isEndsHere() && hasEdge(style, Edge.RIGHT)) {
+            return true;
+        }
+        return null;
     }
 
     private boolean hasEdge(CalculatedStyle style, Edge edge) {
