@@ -1117,30 +1117,20 @@ public final class Layer {
         if (c.getInitialPageNo() > 0) {
             initial = c.getInitialPageNo() - 1;
         }
+        PageBox page = getPage(c, absY);
         if (sequences == null || sequences.isEmpty()) {
-            return initial + getPage(c, absY).getPageNo();
+            return initial + page.getPageNo();
         } else {
-            BlockBox pageSequence = findPageSequence(sequences, absY);
-            int sequenceStartAbsolutePageNo = getPage(c, pageSequence.getAbsY()).getPageNo();
-            int absoluteRequiredPageNo = getPage(c, absY).getPageNo();
-            return absoluteRequiredPageNo - sequenceStartAbsolutePageNo;
-        }
-    }
-
-    /**
-     * @param sequences non-empty list of page sequence starts, sorted by {@code absY}
-     * @return the page sequence containing {@code absY}: the one whose successor starts after {@code absY},
-     * or the last one if there is no such successor
-     */
-    @CheckReturnValue
-    private BlockBox findPageSequence(List<BlockBox> sequences, int absY) {
-        for (int i = 0; i < sequences.size() - 1; i++) {
-            if (sequences.get(i + 1).getAbsY() > absY) {
-                return sequences.get(i);
+            // assign the page to a sequence the same way as counter(page) does, so that
+            // target-counter() shows the number printed on the target's page
+            int sequenceStartIndex = getPageSequenceStart(sequences, page);
+            if (sequenceStartIndex == -1) {
+                return initial + page.getPageNo();
+            } else {
+                BlockBox block = sequences.get(sequenceStartIndex);
+                return page.getPageNo() - getFirstPage(c, block).getPageNo();
             }
         }
-
-        return sequences.get(sequences.size() - 1);
     }
 
     @CheckReturnValue
