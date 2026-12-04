@@ -14,17 +14,13 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  */
 class AbsolutePositionedTableTest {
     private static final String HTML = """
-        <html>
-          <body>
-            <div>
-              <table border="1" style="position: absolute; border-collapse: collapse;">
-                <tr>
-                  <td />
-                </tr>
-              </table>
-            </div>
-          </body>
-        </html>
+        <div>
+          <table border="1" style="position: absolute; border-collapse: collapse;">
+            <tr>
+              <td />
+            </tr>
+          </table>
+        </div>
         """;
 
     @Test
