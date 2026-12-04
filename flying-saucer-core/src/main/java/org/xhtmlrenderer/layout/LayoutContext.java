@@ -189,6 +189,10 @@ public class LayoutContext implements CssContext {
         return _blockFormattingContexts.getLast();
     }
 
+    public boolean hasBlockFormattingContext() {
+        return !_blockFormattingContexts.isEmpty();
+    }
+
     public void pushBFC(BlockFormattingContext bfc) {
         _blockFormattingContexts.add(bfc);
     }
