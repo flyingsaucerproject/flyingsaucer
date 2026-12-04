@@ -166,6 +166,15 @@ public class TableCellBox extends BlockBox {
         return _section;
     }
 
+    /**
+     * Header and footer rows are repeated on every page of a paginated table,
+     * so their cells are always painted whole, at the position of the repeated copy.
+     */
+    private boolean isInHeaderOrFooter() {
+        TableSectionBox section = getSection();
+        return section != null && (section.isHeader() || section.isFooter());
+    }
+
     public Length getOuterStyleWidth(CssContext c) {
         Length result = getStyle().asLength(c, CSSName.WIDTH);
         if (result.isVariable() || result.isPercent()) {
@@ -317,8 +326,9 @@ public class TableCellBox extends BlockBox {
      */
     @Nullable
     private Rectangle adjustBoundsToAvoidTheadOverlap(RenderingContext c, @Nullable Rectangle bounds) {
-        // Only adjust for rowspan cells on subsequent pages
-        if (bounds == null || getStyle().getRowSpan() <= 1) {
+        // Only adjust for body rowspan cells on subsequent pages: a cell of the
+        // repeated header (or footer) itself must keep its bounds on every page
+        if (bounds == null || getStyle().getRowSpan() <= 1 || isInHeaderOrFooter()) {
             return bounds;
         }
 
@@ -414,8 +424,7 @@ public class TableCellBox extends BlockBox {
     private Rectangle getContentLimitedBorderEdge(RenderingContext c) {
         Rectangle result = getPaintingBorderEdge(c);
 
-        TableSectionBox section = getSection();
-        if (section != null && (section.isHeader() || section.isFooter())) {
+        if (isInHeaderOrFooter()) {
             return result;
         }
 
