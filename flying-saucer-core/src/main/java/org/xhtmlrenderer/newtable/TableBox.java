@@ -568,7 +568,11 @@ public class TableBox extends BlockBox {
                         setY(getY() + delta);
                         setPageClearance(delta);
                         calcCanvasLocation();
-                        c.translate(0, delta);
+                        // An absolutely positioned table is laid out without an enclosing
+                        // block formatting context, so there is nothing to translate.
+                        if (c.hasBlockFormattingContext()) {
+                            c.translate(0, delta);
+                        }
                     }
                 }
             }
