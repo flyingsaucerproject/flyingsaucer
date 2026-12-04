@@ -1117,27 +1117,20 @@ public final class Layer {
         if (c.getInitialPageNo() > 0) {
             initial = c.getInitialPageNo() - 1;
         }
+        PageBox page = getPage(c, absY);
         if (sequences == null || sequences.isEmpty()) {
-            return initial + getPage(c, absY).getPageNo();
+            return initial + page.getPageNo();
         } else {
-            BlockBox pageSequence = findPageSequence(sequences, absY);
-            int sequenceStartAbsolutePageNo = getPage(c, pageSequence.getAbsY()).getPageNo();
-            int absoluteRequiredPageNo = getPage(c, absY).getPageNo();
-            return absoluteRequiredPageNo - sequenceStartAbsolutePageNo;
-        }
-    }
-
-    @Nullable
-    @CheckReturnValue
-    private BlockBox findPageSequence(List<BlockBox> sequences, int absY) {
-        for (int i = 0; i < sequences.size(); i++) {
-            BlockBox result = sequences.get(i);
-            if (i < sequences.size() - 1 && sequences.get(i + 1).getAbsY() > absY) {
-                return result;
+            // assign the page to a sequence the same way as counter(page) does, so that
+            // target-counter() shows the number printed on the target's page
+            int sequenceStartIndex = getPageSequenceStart(sequences, page);
+            if (sequenceStartIndex == -1) {
+                return initial + page.getPageNo();
+            } else {
+                BlockBox block = sequences.get(sequenceStartIndex);
+                return page.getPageNo() - getFirstPage(c, block).getPageNo();
             }
         }
-
-        return null;
     }
 
     @CheckReturnValue
