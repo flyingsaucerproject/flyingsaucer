@@ -34,6 +34,7 @@ import org.xhtmlrenderer.layout.InlinePaintable;
 import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
 import org.xhtmlrenderer.layout.PaintingInfo;
+import org.xhtmlrenderer.layout.TextUtil;
 import org.xhtmlrenderer.util.XRRuntimeException;
 
 import java.awt.Rectangle;
@@ -563,9 +564,7 @@ public class LineBox extends Box implements InlinePaintable {
         InlineText text = findTrailingText();
 
         if (text != null) {
-            InlineLayoutBox iB = text.getParent();
-            IdentValue whitespace = iB.getStyle().getWhitespace();
-            if (whitespace == NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE) {
+            if (TextUtil.collapsesSpaces(text.getParent().getStyle())) {
                 text.trimTrailingSpace(c);
             }
         }

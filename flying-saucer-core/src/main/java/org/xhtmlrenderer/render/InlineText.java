@@ -68,10 +68,9 @@ public class InlineText implements InlineChild {
 
     public void trimTrailingSpace(LayoutContext c) {
         // A trailing U+1680 is removed with the spaces where they collapse (CSS Text 3, § 4.1.2)
-        if (_end > _start && _hyphen.isEmpty() && (_masterText.charAt(_end - 1) == ' ' || _masterText.charAt(_end - 1) == '\u1680')) {
-            while (_end > _start && (_masterText.charAt(_end - 1) == ' ' || _masterText.charAt(_end - 1) == '\u1680')) {
-                _end--;
-            }
+        int end = _hyphen.isEmpty() ? TextUtil.collapsedEnd(_masterText, _start, _end) : _end;
+        if (end < _end) {
+            _end = end;
             setWidth(TextUtil.textWidth(c, getParent().getStyle(),
                     getParent().getStyle().getFSFont(c),
                     getSubstring()));

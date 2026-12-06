@@ -131,6 +131,45 @@ public class TextUtil {
         return width + (int) Math.ceil(letterSpacing * text.codePointCount(0, text.length()));
     }
 
+    /** The spaces of the style collapse: a space at the end of a line disappears (CSS Text 3, § 4.1.2). */
+    @CheckReturnValue
+    public static boolean collapsesSpaces(CalculatedStyle style) {
+        IdentValue whitespace = style.getWhitespace();
+        return whitespace == IdentValue.NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE;
+    }
+
+    /** A space which is removed at the end of a line where the spaces collapse: U+0020, a tab, or U+1680 (CSS Text 3, § 4.1.2). */
+    @CheckReturnValue
+    public static boolean isCollapsibleSpace(char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\u1680';
+    }
+
+    /** A space which collapses or hangs at the end of a line: any space separator but U+00A0 (CSS Text 3, § 4.1.3). */
+    @CheckReturnValue
+    public static boolean isHangingSpace(char ch) {
+        return ch == '\t' || Character.getType(ch) == SPACE_SEPARATOR && ch != '\u00A0';
+    }
+
+    /** The end of {@code text} between {@code start} and {@code end} without the spaces which collapse at its end. */
+    @CheckReturnValue
+    public static int collapsedEnd(String text, int start, int end) {
+        int collapsedEnd = end;
+        while (collapsedEnd > start && isCollapsibleSpace(text.charAt(collapsedEnd - 1))) {
+            collapsedEnd--;
+        }
+        return collapsedEnd;
+    }
+
+    /** The end of {@code text} between {@code start} and {@code end} without the spaces which hang or collapse at its end. */
+    @CheckReturnValue
+    public static int hangingEnd(String text, int start, int end) {
+        int hangingEnd = end;
+        while (hangingEnd > start && isHangingSpace(text.charAt(hangingEnd - 1))) {
+            hangingEnd--;
+        }
+        return hangingEnd;
+    }
+
     private static String capitalizeWords(String text) {
         if (text.isEmpty()) {
             return text;

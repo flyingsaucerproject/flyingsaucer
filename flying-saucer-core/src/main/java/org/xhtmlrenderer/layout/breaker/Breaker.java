@@ -191,8 +191,8 @@ public class Breaker {
      */
     private static Visible visible(LayoutContext c, CalculatedStyle style, FSFont font, String master, int start,
                                    List<Part> parts, int end, int width, boolean edgeAfter) {
-        int collapsedEnd = collapsesSpaces(style) ? collapsedEnd(master, start, end) : end;
-        int visibleEnd = edgeAfter ? collapsedEnd : hangingEnd(master, start, collapsedEnd);
+        int collapsedEnd = TextUtil.collapsesSpaces(style) ? TextUtil.collapsedEnd(master, start, end) : end;
+        int visibleEnd = edgeAfter ? collapsedEnd : TextUtil.hangingEnd(master, start, collapsedEnd);
         if (visibleEnd == end) {
             return new Visible(width, 0);
         }
@@ -225,37 +225,6 @@ public class Breaker {
      * them which hang: these stay on the line, but do not count for its alignment either.
      */
     private record Visible(int width, int hanging) {
-    }
-
-    private static int collapsedEnd(String master, int start, int end) {
-        int collapsedEnd = end;
-        while (collapsedEnd > start && isCollapsibleSpace(master.charAt(collapsedEnd - 1))) {
-            collapsedEnd--;
-        }
-        return collapsedEnd;
-    }
-
-    private static int hangingEnd(String master, int start, int end) {
-        int hangingEnd = end;
-        while (hangingEnd > start && isHangingSpace(master.charAt(hangingEnd - 1))) {
-            hangingEnd--;
-        }
-        return hangingEnd;
-    }
-
-    private static boolean collapsesSpaces(CalculatedStyle style) {
-        IdentValue whitespace = style.getWhitespace();
-        return whitespace == IdentValue.NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE;
-    }
-
-    /** A space which is removed at the end of a line where the spaces collapse: U+0020, a tab, or U+1680 (CSS Text 3, § 4.1.2). */
-    private static boolean isCollapsibleSpace(char ch) {
-        return ch == ' ' || ch == '\t' || ch == '\u1680';
-    }
-
-    /** A space which collapses or hangs at the end of a line: any space separator but U+00A0 (CSS Text 3, § 4.1.3). */
-    private static boolean isHangingSpace(char ch) {
-        return ch == '\t' || Character.getType(ch) == Character.SPACE_SEPARATOR && ch != '\u00A0';
     }
 
     public static BreakPointsProvider getBreakPointsProvider(String text, LayoutContext c, Element element, CalculatedStyle style) {

@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
+import static org.xhtmlrenderer.layout.TextUtil.isCollapsibleSpace;
 
 /**
  * Finds where the text of a block runs across the boundary of two of its inline boxes with no place to break.
@@ -35,8 +37,6 @@ import static java.util.Objects.requireNonNull;
  * boundary between them may not break.
  */
 final class InlineBoundaryBreaks {
-    private static final char OGHAM_SPACE_MARK = '\u1680';
-
     private final LayoutContext c;
     private final List<Styleable> content;
     private final int cbWidth;
@@ -175,10 +175,10 @@ final class InlineBoundaryBreaks {
                 : style.getBorder(c).right() > 0 || style.getPaddingRect(cbWidth, c).right() > 0;
     }
 
-    /** The box has no text, or only spaces which disappear at the end of a line: U+0020 and U+1680 (CSS Text 3, § 4.1.2). */
+    /** The box has no text, or only spaces which disappear at the end of a line (CSS Text 3, § 4.1.2). */
     private static boolean disappears(InlineBox box) {
         String text = text(box);
-        return text.isEmpty() || collapsesSpaces(box.getStyle()) && text.chars().allMatch(ch -> ch == ' ' || ch == OGHAM_SPACE_MARK);
+        return text.isEmpty() || collapsesSpaces(box.getStyle()) && text.chars().allMatch(ch -> isCollapsibleSpace((char) ch));
     }
 
     private Lead lead(int index) {
@@ -371,12 +371,6 @@ final class InlineBoundaryBreaks {
         return whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE;
     }
 
-    /** The spaces of the box collapse, so a space at the end of a line disappears. */
-    private static boolean collapsesSpaces(CalculatedStyle style) {
-        IdentValue whitespace = style.getWhitespace();
-        return whitespace == IdentValue.NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE;
-    }
-
     /** {@code word-break: break-all} adds places to break only where {@code white-space} lets the text wrap. */
     private static boolean breaksAnywhere(CalculatedStyle style) {
         return style.getWordBreak() == IdentValue.BREAK_ALL && !isUnbreakable(style);
@@ -396,6 +390,6 @@ final class InlineBoundaryBreaks {
     }
 
     private static boolean hangs(char ch, boolean collapses) {
-        return ch != ' ' && !(collapses && ch == OGHAM_SPACE_MARK) && Character.getType(ch) == Character.SPACE_SEPARATOR;
+        return ch != ' ' && !(collapses && isCollapsibleSpace(ch)) && Character.getType(ch) == Character.SPACE_SEPARATOR;
     }
 }
