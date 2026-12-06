@@ -143,6 +143,12 @@ public class Breaker {
                 if (width + gluedWidthAfter <= avail) {
                     context.setEnd(context.getLast());
                     context.setWidth(width);
+                    if (gluedWidthAfter == 0) {
+                        // The space separators at the end hang here too: they do not count for the alignment
+                        context.setHangingWidth(visible(c, style, font, master, context.getStart(),
+                                List.of(new Part(context.getStart(), 0)), context.getEnd(), width,
+                                context.edgeAfterText()).hanging());
+                    }
                     return;
                 }
             }
