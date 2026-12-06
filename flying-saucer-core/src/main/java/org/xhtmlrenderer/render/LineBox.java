@@ -239,8 +239,10 @@ public class LineBox extends Box implements InlinePaintable {
             int available = getParent().getContentWidth() -
                 leftFloatDistance - rightFloatDistance - getContentStart();
 
-            if (available > getContentWidth()) {
-                int toAdd = available - getContentWidth();
+            // The spaces which hang do not count for the width of the line (CSS Text 3, § 4.1.3)
+            int width = getContentWidth() - _hangingWidth;
+            if (available > width) {
+                int toAdd = available - width;
 
                 InlineText lastText = lastText();
                 CharCounts gaps = countJustifiableGaps(lastText);
