@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Flying Saucer is a pure-Java CSS 2.1 renderer that turns well-formed XML/XHTML into Java2D, PDF, or SWT output. It is published to Maven Central under `org.xhtmlrenderer:*`. Java **21+** is required (CI also runs on JDK 25).
+Flying Saucer is a pure-Java CSS 2.1 renderer that turns well-formed XML/XHTML into Java2D, PDF, or SWT output. It is published to Maven Central under `org.xhtmlrenderer:*`. Java **25+** is required (CI also runs on JDK 27).
 
 ## Build / test commands
 
@@ -66,7 +66,7 @@ PDF output (`flying-saucer-pdf`, package `org.xhtmlrenderer.pdf`) plugs into the
 
 ## CI and dependency policy
 
-- `.github/workflows/maven.yml` runs `mvn -B package` on JDK 21 and 25, then auto-merges Dependabot PRs that pass build (minor versions only, rebase merge).
+- `.github/workflows/maven.yml` runs `mvn -B package` on JDK 25 and 27, then auto-merges Dependabot PRs that pass build (minor versions only, rebase merge).
 - Dependabot PRs land frequently — keep version bumps confined to `pom.xml` properties (`<properties>` block in the parent), never inline a version in a child module.
 
 ## Release process
