@@ -35,7 +35,9 @@ import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.BlockBox.Position;
 import org.xhtmlrenderer.render.Box;
 import org.xhtmlrenderer.render.BoxDimensions;
+import org.xhtmlrenderer.render.InlineChild;
 import org.xhtmlrenderer.render.InlineLayoutBox;
+import org.xhtmlrenderer.render.LineBox;
 import org.xhtmlrenderer.render.PageBox;
 import org.xhtmlrenderer.render.RenderingContext;
 import org.xhtmlrenderer.render.ViewportBox;
@@ -309,6 +311,116 @@ public final class Layer {
     @CheckReturnValue
     public Dimension getPaintingDimension(LayoutContext c) {
         return calcPaintingDimension(c).getOuterMarginCorner();
+    }
+
+    /**
+     * The bottom of the boxes of the layer without their margins. A margin is not painted, and a margin at the end of
+     * the document truncates at the end of the last page
+     * (<a href="https://www.w3.org/TR/css-break-3/#break-margins">CSS Fragmentation 3, § 5.2</a>): it adds no page.
+     */
+    @CheckReturnValue
+    public int getContentBottom(CssContext c) {
+        Box master = getMaster();
+        int bottom;
+        if (isRootLayer()) {
+            // The border box of the root holds the margins of its children. It counts only where it ends with more than
+            // them: a bottom border or padding, or a height of its own. Its overflow applies to the viewport, not to it.
+            CalculatedStyle style = master.getStyle();
+            boolean ownExtent = !style.isAutoHeight() || master.getBorder(c).bottom() > 0 || master.getPadding(c).bottom() > 0;
+            bottom = ownExtent ? borderBottom(c, master) : minHeightBottom(c, master);
+            bottom = Math.max(bottom, childrenBottom(c, master, false));
+        } else {
+            bottom = contentBottom(c, master);
+        }
+        return Math.max(bottom, absoluteDescendantsBottom(c, this));
+    }
+
+    /**
+     * The bottom of the absolute layers in the layer, also through the layers of relative boxes. The boxes of a
+     * relative layer are in the flow and count with it. A fixed layer repeats on each page: it adds no page.
+     */
+    private static int absoluteDescendantsBottom(CssContext c, Layer layer) {
+        int bottom = 0;
+        for (Layer child : layer.getChildren()) {
+            CalculatedStyle style = child.getMaster().getStyle();
+            if (style == null || style.isFixed()) {
+                continue;
+            }
+            bottom = Math.max(bottom, style.isAbsolute() ? child.getContentBottom(c) : absoluteDescendantsBottom(c, child));
+        }
+        return bottom;
+    }
+
+    private static int contentBottom(CssContext c, Box box) {
+        if (box instanceof LineBox line) {
+            Rectangle bounds = line.calcPaintingInfo(c, true).getAggregateBounds();
+            int bottom = bounds.y + bounds.height;
+            for (Box child : line.getChildren()) {
+                bottom = Math.max(bottom, inlineContentBottom(c, child));
+            }
+            return bottom;
+        }
+        int bottom = Math.max(borderBottom(c, box), childrenBottom(c, box, true));
+        if (box.getStyle() != null && box.getStyle().isForcePageBreakBefore()) {
+            // A forced break moves the box to the next page: that page stays, even where the box has no height
+            bottom = Math.max(bottom, box.getAbsY() + 1);
+        }
+        return bottom;
+    }
+
+    /**
+     * The bottom of the minimum height of the root, without the margins of its children. A percentage resolves to 0,
+     * as in the layout: the containing block of the root has no height of its own.
+     */
+    private static int minHeightBottom(CssContext c, Box root) {
+        int minHeight = root.getStyle().getMinHeight(c, 0);
+        if (minHeight <= 0) {
+            return 0;
+        }
+        Rectangle content = root.getContentAreaEdge(root.getAbsX(), root.getAbsY(), c);
+        return content.y + minHeight;
+    }
+
+    /** The bottom of the boxes in a line. An inline-block holds its own floats, which may overflow the line. */
+    private static int inlineContentBottom(CssContext c, Box box) {
+        if (!(box instanceof InlineLayoutBox inline)) {
+            return contentBottom(c, box);
+        }
+        int bottom = 0;
+        for (InlineChild child : inline.getInlineChildren()) {
+            if (child instanceof Box childBox) {
+                bottom = Math.max(bottom, inlineContentBottom(c, childBox));
+            }
+        }
+        return bottom;
+    }
+
+    /**
+     * The bottom of the children and floats of the box, where they may overflow it. The box clips them by its overflow
+     * only if {@code mayClip}: the overflow of the root applies to the viewport.
+     */
+    private static int childrenBottom(CssContext c, Box box, boolean mayClip) {
+        CalculatedStyle style = box.getStyle();
+        if (mayClip && style != null && style.isOverflowApplies() && !style.isOverflowVisible()) {
+            return 0;
+        }
+        int bottom = 0;
+        for (Box child : box.getChildren()) {
+            bottom = Math.max(bottom, contentBottom(c, child));
+        }
+        PersistentBFC bfc = box instanceof BlockBox block ? block.getPersistentBFC() : null;
+        if (bfc != null) {
+            int[] floatsBottom = {bottom};
+            bfc.getFloatManager().performFloatOperation(
+                    floater -> floatsBottom[0] = Math.max(floatsBottom[0], contentBottom(c, floater)));
+            bottom = floatsBottom[0];
+        }
+        return bottom;
+    }
+
+    private static int borderBottom(CssContext c, Box box) {
+        Rectangle border = box.getBorderEdge(box.getAbsX(), box.getAbsY(), c);
+        return border.y + border.height;
     }
 
     public void paint(RenderingContext c) {

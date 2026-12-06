@@ -42,7 +42,6 @@ import org.xhtmlrenderer.render.ViewportBox;
 import org.xhtmlrenderer.resource.XMLResource;
 import org.xhtmlrenderer.util.XRLog;
 
-import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.util.List;
@@ -142,8 +141,7 @@ public class PrinterRenderer implements UserInterface {
             }
 
             Layer root = rootBox.getLayer();
-            Dimension intrinsic_size = root.getPaintingDimension(layout);
-            root.trimEmptyPages(intrinsic_size.height);
+            root.trimEmptyPages(root.getContentBottom(layout));
             root.assignPagePaintingPositions(layout, PAGED_MODE_PRINT);
 
             // RENDER

@@ -641,7 +641,7 @@ public class BasicRenderer extends Canvas implements PaintListener, UserInterfac
         // update scrollbars
         Dimension intrinsic_size = rootLayer.getPaintingDimension(_layout_context);
         if (_layout_context.isPrint()) {
-            rootLayer.trimEmptyPages(intrinsic_size.height);
+            rootLayer.trimEmptyPages(rootLayer.getContentBottom(_layout_context));
             if (rootLayer.getLastPage() != null) {
                 rootLayer.assignPagePaintingPositions(_layout_context, PAGED_MODE_SCREEN,
                         PAGE_PAINTING_CLEARANCE);
