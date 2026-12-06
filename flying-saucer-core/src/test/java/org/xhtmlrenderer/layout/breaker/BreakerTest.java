@@ -472,6 +472,20 @@ class BreakerTest {
     }
 
     /**
+     * Where the spaces at the end of the line disappear, the line measures its text again whole: the line fits only if
+     * that width fits too.
+     */
+    @Test
+    void aLineWhoseSpacesDisappearFitsByItsTextMeasuredAgainWhole() {
+        LineBreakContext context = new LineBreakContext("ab cd ", null);
+        // "ab " + "cd" is 17 + 11, but "ab cd" measures 29 whole once the final space is removed
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(3);
+        assertThat(context.isNeedsNewLine()).isTrue();
+    }
+
+    /**
      * A line measures the spaces which hang or disappear at its end only at the break point it ends at: at each break
      * point, that would measure the line again from its start, and take time quadratic in its length.
      */
