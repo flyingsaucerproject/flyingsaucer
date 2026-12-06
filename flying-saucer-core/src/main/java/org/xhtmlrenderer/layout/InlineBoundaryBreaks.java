@@ -15,6 +15,7 @@ import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
 import java.text.BreakIterator;
+import java.util.Arrays;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
@@ -34,10 +35,14 @@ import static java.util.Objects.requireNonNull;
  * boundary between them may not break.
  */
 final class InlineBoundaryBreaks {
+    private static final char OGHAM_SPACE_MARK = '\u1680';
+
     private final LayoutContext c;
     private final List<Styleable> content;
     private final int cbWidth;
     private final @Nullable Lead[] leads;
+    /** Whether an edge comes from each box on, before any other content: see {@link #edgeFrom(int)}. */
+    private final @Nullable Boolean[] edgesFrom;
 
     /**
      * The text of a box up to its first break point.
@@ -55,6 +60,7 @@ final class InlineBoundaryBreaks {
         this.content = content;
         this.cbWidth = cbWidth;
         this.leads = new Lead[content.size()];
+        this.edgesFrom = new Boolean[content.size()];
     }
 
     /** No break point between the text of the box at {@code index} and the text before it. */
@@ -84,6 +90,67 @@ final class InlineBoundaryBreaks {
         return width;
     }
 
+    /**
+     * A border or padding follows the text of the box at {@code index} before any other content: a space separator at
+     * the end of the text does not hang there (CSS Text 3, § 8.2). It is the right edge of a box which ends, or the left
+     * edge of an empty box after the text. Lines run left to right. A margin does not count, nor a box out of the flow.
+     */
+    @CheckReturnValue
+    boolean edgeAfterText(int index) {
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return edgeFrom(index + 1); // out of the flow
+        }
+        if (!(child instanceof InlineBox box)) {
+            return false;
+        }
+        return box.isEndsHere() && hasEdge(box.getStyle(), Edge.RIGHT) || edgeFrom(index + 1);
+    }
+
+    /**
+     * A border or padding comes from the box at {@code index} on, before any other content. The boxes on the way all
+     * give the same answer, so each is checked once: the answer is kept for each of them.
+     */
+    private boolean edgeFrom(int index) {
+        int end = index;
+        Boolean edge = null;
+        while (edge == null && end < content.size()) {
+            edge = edgesFrom[end] != null ? edgesFrom[end] : edgeAt(end);
+            end++;
+        }
+        boolean found = Boolean.TRUE.equals(edge);
+        Arrays.fill(edgesFrom, index, end, found);
+        return found;
+    }
+
+    /** The box at {@code index} ends the search for an edge with that answer, or lets it go on ({@code null}). */
+    private @Nullable Boolean edgeAt(int index) {
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return null; // out of the flow
+        }
+        if (!(child instanceof InlineBox box) || !disappears(box)) {
+            return false;
+        }
+        CalculatedStyle style = box.getStyle();
+        if (box.isStartsHere() && hasEdge(style, Edge.LEFT) || box.isEndsHere() && hasEdge(style, Edge.RIGHT)) {
+            return true;
+        }
+        return null;
+    }
+
+    private boolean hasEdge(CalculatedStyle style, Edge edge) {
+        return edge == Edge.LEFT
+                ? style.getBorder(c).left() > 0 || style.getPaddingRect(cbWidth, c).left() > 0
+                : style.getBorder(c).right() > 0 || style.getPaddingRect(cbWidth, c).right() > 0;
+    }
+
+    /** The box has no text, or only spaces which disappear at the end of a line: U+0020 and U+1680 (CSS Text 3, § 4.1.2). */
+    private static boolean disappears(InlineBox box) {
+        String text = text(box);
+        return text.isEmpty() || collapsesSpaces(box.getStyle()) && text.chars().allMatch(ch -> ch == ' ' || ch == OGHAM_SPACE_MARK);
+    }
+
     private Lead lead(int index) {
         Lead lead = leads[index];
         if (lead == null) {
@@ -99,7 +166,7 @@ final class InlineBoundaryBreaks {
         }
         Styleable previousContent = previousContent(index);
         if (previousContent instanceof BlockBox atomic) {
-            return mayBreakAfter(atomic, box) ? Lead.NOT_GLUED : lead(box, firstBreakPoint(box));
+            return mayBreakAfter(atomic, box) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
         if (!(previousContent instanceof InlineBox previous)) {
             return Lead.NOT_GLUED;
@@ -112,7 +179,7 @@ final class InlineBoundaryBreaks {
         }
         if (breaksAnywhere(previous.getStyle())) {
             // The text before may break after its last letter, where white-space lets the line wrap there
-            return mayBreakBetween(previous, box, before) ? Lead.NOT_GLUED : lead(box, firstBreakPoint(box));
+            return mayBreakBetween(previous, box, before) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
         String text = text(box);
         String joined = before + text;
@@ -128,7 +195,7 @@ final class InlineBoundaryBreaks {
             bp = iterator.next();
         }
 
-        return lead(box, bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length());
+        return lead(index, box, bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length());
     }
 
     /** The first break point in the text of the box, after its first character. */
@@ -142,8 +209,8 @@ final class InlineBoundaryBreaks {
         return bp.position() == BreakIterator.DONE ? text.length() : bp.position();
     }
 
-    /** The text of the box up to {@code breakPoint}, glued to the content before it. */
-    private Lead lead(InlineBox box, int breakPoint) {
+    /** The text of the box at {@code index} up to {@code breakPoint}, glued to the content before it. */
+    private Lead lead(int index, InlineBox box, int breakPoint) {
         CalculatedStyle style = box.getStyle();
         String text = text(box);
         int end = isUnbreakable(style) ? text.length() : breakPoint;
@@ -151,8 +218,11 @@ final class InlineBoundaryBreaks {
         if (newLine >= 0 && newLine < end) {
             end = newLine;
         }
-        // A space before a break point disappears or hangs at the end of a line, but a preserved space in pre stays
-        String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end) : stripTrailingSpace(text.substring(0, end));
+        // A space before a break point disappears or hangs at the end of a line, but a preserved space in pre stays, and
+        // a space separator before a right border or padding does not hang
+        boolean edgeAfter = end == text.length() && edgeAfterText(index);
+        String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end)
+                : stripTrailingSpace(text.substring(0, end), edgeAfter, collapsesSpaces(style));
         if (lead.isEmpty()) {
             return Lead.NOT_GLUED;
         }
@@ -282,11 +352,20 @@ final class InlineBoundaryBreaks {
         return style.getWordBreak() == IdentValue.BREAK_ALL && !isUnbreakable(style);
     }
 
-    private static String stripTrailingSpace(String text) {
+    /**
+     * The text without its trailing white space. Where {@code keepSeparators}, the space separators which hang stay: all
+     * but U+0020, and U+1680, which is removed where the spaces collapse (CSS Text 3, § 4.1.2).
+     */
+    private static String stripTrailingSpace(String text, boolean keepSeparators, boolean collapses) {
         int end = text.length();
-        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) {
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))
+                && !(keepSeparators && hangs(text.charAt(end - 1), collapses))) {
             end--;
         }
         return text.substring(0, end);
+    }
+
+    private static boolean hangs(char ch, boolean collapses) {
+        return ch != ' ' && !(collapses && ch == OGHAM_SPACE_MARK) && Character.getType(ch) == Character.SPACE_SEPARATOR;
     }
 }
