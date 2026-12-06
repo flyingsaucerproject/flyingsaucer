@@ -471,6 +471,28 @@ class BreakerTest {
         assertThat(context.isNeedsNewLine()).isFalse();
     }
 
+    /**
+     * A line measures the spaces which hang or disappear at its end only at the break point it ends at: at each break
+     * point, that would measure the line again from its start, and take time quadratic in its length.
+     */
+    @Test
+    void aLineMeasuresItsTrailingSpacesOnlyWhereItEnds() {
+        String text = "w　 ".repeat(1_000);
+
+        LineBreakContext context = new LineBreakContext(text, null);
+        // "w　 " measures 17: the line wraps after about 176 of them
+        Breaker.breakText(c, context, 3_000, 3_000, style);
+
+        assertThat(context.isNeedsNewLine()).isTrue();
+        int breakPoints = context.getEnd() / 3;
+        List<String> measured = mockingDetails(textRenderer).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("getWidth"))
+                .map(invocation -> (String) invocation.getArgument(2))
+                .toList();
+        assertThat(measured).hasSizeLessThan(breakPoints + 10);
+        assertThat(measured.stream().mapToInt(String::length).sum()).isLessThan(4 * context.getEnd());
+    }
+
     private static int width(String text) {
         return Math.max(0, 6 * text.codePointCount(0, text.length()) - 1);
     }

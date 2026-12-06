@@ -318,6 +318,8 @@ public class Breaker {
         BreakPoint lastBreakPoint = null;
         int right = -1;
         int rightWidth = 0;
+        // The spaces at the end of the line are measured where the line ends, or where the line would not fit with them
+        boolean rightMayHang = false;
         int rightHanging = 0;
         int previousWidth = 0;
         int previousPosition = 0;
@@ -336,15 +338,21 @@ public class Breaker {
             previousPosition = bp.position();
             boolean atEnd = start + previousPosition == master.length();
             int glued = atEnd ? gluedWidthAfter : 0;
-            // The spaces before the break disappear or hang where the line ends there
-            Visible visible = glued == 0 && !printsHyphen
-                    ? visible(c, style, f, master, start, parts, start + previousPosition, widthWithHyphen,
-                            atEnd && context.edgeAfterText())
-                    : new Visible(widthWithHyphen, 0);
-            if (visible.width() + glued > avail) break;
+            // The spaces before the break disappear or hang where the line ends there. The line is no narrower without
+            // them, so they need no measuring where it fits with them.
+            boolean mayHang = glued == 0 && !printsHyphen;
+            boolean fitsWithSpaces = widthWithHyphen + glued <= avail;
+            if (!fitsWithSpaces) {
+                Visible visible = mayHang
+                        ? visible(c, style, f, master, start, parts, start + previousPosition, widthWithHyphen,
+                                atEnd && context.edgeAfterText())
+                        : new Visible(widthWithHyphen, 0);
+                if (visible.width() + glued > avail) break;
+                rightHanging = visible.hanging();
+            }
             right = previousPosition;
             rightWidth = widthWithHyphen;
-            rightHanging = visible.hanging();
+            rightMayHang = mayHang && fitsWithSpaces;
             lastBreakPoint = bp;
             bp = iterator.next();
         }
@@ -385,6 +393,10 @@ public class Breaker {
         BreakPoint firstWordEnd = right < 0 && bp != null && bp.position() != BreakIterator.DONE ? bp : null;
         if (right > 0) {
             // wrap ends the line at the last break point which fits
+            if (rightMayHang) {
+                rightHanging = visible(c, style, f, master, start, parts, start + right, rightWidth,
+                        start + right == master.length() && context.edgeAfterText()).hanging();
+            }
             context.setHangingWidth(rightHanging);
         }
         wrap(c, context, avail, style, f, master, start, false, fullLineWidth, right, rightWidth, gluedWidthAfter, firstWordEnd);
