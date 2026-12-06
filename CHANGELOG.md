@@ -1,5 +1,10 @@
 # Changelog
 
+## 10.9.0 (unreleased) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/57?closed=1
+* #322 fix: a bottom margin at the end of the document no longer adds an empty last page / by Sergey Grigoriev (#791)
+  * NB! A forced page break after the last element (`page-break-after: always`) no longer adds an empty last page either, as in Chromium.
+    To force a blank last page (e.g. for duplex printing), put an empty block with `page-break-before: always` at the end.
+
 ## 10.8.0 (22.11.2026) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/55?closed=1
 * #449 generate barcodes on the fly for `<img data-barcode="...">` (#789)
 * #763 Break a line at `<wbr>` (#764)
