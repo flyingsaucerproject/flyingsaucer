@@ -143,8 +143,10 @@ public class Breaker {
                 if (width + gluedWidthAfter <= avail) {
                     context.setEnd(context.getLast());
                     context.setWidth(width);
-                    if (gluedWidthAfter == 0) {
-                        // The space separators at the end hang here too: they do not count for the alignment
+                    if (gluedWidthAfter == 0 && whitespace == IdentValue.PRE_LINE) {
+                        // The space separators at the end hang here too: they do not count for the alignment. In pre-wrap,
+                        // the end of the block is a forced break: the spaces before it hang only where they do not fit,
+                        // and these fit (CSS Text 3, § 4.1.3).
                         context.setHangingWidth(visible(c, style, font, master, context.getStart(),
                                 List.of(new Part(context.getStart(), 0)), context.getEnd(), width,
                                 context.edgeAfterText()).hanging());

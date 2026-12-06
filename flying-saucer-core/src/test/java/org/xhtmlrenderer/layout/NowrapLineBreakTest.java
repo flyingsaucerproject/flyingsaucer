@@ -415,15 +415,28 @@ class NowrapLineBreakTest {
                 .containsExactly("aa", "xxyy ");
     }
 
-    /** A space separator at the end of the last line of a preserved text hangs too: it does not move the aligned line. */
-    @ParameterizedTest
-    @ValueSource(strings = {"pre-wrap", "pre-line"})
-    void aHangingSpaceAtTheEndOfAPreservedTextDoesNotMoveAnAlignedLine(String whiteSpace) {
-        String div = "<div style='width: 100px; text-align: right; white-space: " + whiteSpace + "'>xx yyyy";
+    /** A space separator at the end of the last line of a pre-line text hangs too: it does not move the aligned line. */
+    @Test
+    void aHangingSpaceAtTheEndOfAPreLineTextDoesNotMoveAnAlignedLine() {
+        String div = "<div style='width: 100px; text-align: right; white-space: pre-line'>xx yyyy";
 
         LineBox line = lineBoxes(layout(div + "&#x2003;</div>")).get(0);
 
         assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</div>")).get(0).getX());
+    }
+
+    /**
+     * In pre-wrap, the end of the block is a forced break: a space before it which fits does not hang, and counts for
+     * the alignment (CSS Text 3, § 4.1.3, the example of {@code <p>0 0 0 0 </p>}).
+     */
+    @Test
+    void aSpaceWhichFitsAtTheEndOfAPreWrapTextCountsForTheAlignment() {
+        String div = "<div style='width: 100px; text-align: right; white-space: pre-wrap'>xx yyyy";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;</div>")).get(0);
+
+        assertThat(line.getX()).isLessThan(lineBoxes(layout(div + "</div>")).get(0).getX());
+        assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
     }
 
     /** A hanging space does not count when the line is justified either (CSS Text 3, § 4.1.3). */
