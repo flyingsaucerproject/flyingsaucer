@@ -1223,55 +1223,47 @@ public final class Layer {
         return _sortedPageSequences;
     }
 
+    /**
+     * Page number (0-based) of the page containing {@code absY}, as {@code target-counter(..., page)} shows it.
+     */
+    @CheckReturnValue
     public int getRelativePageNo(RenderingContext c, int absY) {
-        List<BlockBox> sequences = getSortedPageSequences();
-        int initial = 0;
-        if (c.getInitialPageNo() > 0) {
-            initial = c.getInitialPageNo() - 1;
-        }
         PageBox page = getPage(c, absY);
-        if (sequences == null || sequences.isEmpty()) {
-            return initial + page.getPageNo();
-        } else {
-            // assign the page to a sequence the same way as counter(page) does, so that
-            // target-counter() shows the number printed on the target's page
-            int sequenceStartIndex = getPageSequenceStart(sequences, page);
-            if (sequenceStartIndex == -1) {
-                return initial + page.getPageNo();
-            } else {
-                BlockBox block = sequences.get(sequenceStartIndex);
-                return page.getPageNo() - getFirstPage(c, block).getPageNo();
-            }
+        return relativePageNo(c, page.getPageNo(), page);
+    }
+
+    /**
+     * Page number (0-based) of the page being rendered, as {@code counter(page)} shows it.
+     */
+    @CheckReturnValue
+    public int getRelativePageNo(RenderingContext c) {
+        return relativePageNo(c, c.getPageNo(), c.getPage());
+    }
+
+    /**
+     * Both {@code counter(page)} and {@code target-counter()} use this method, so that
+     * {@code target-counter()} shows the number printed on the target's page.
+     */
+    @CheckReturnValue
+    private int relativePageNo(RenderingContext c, int pageNo, @Nullable PageBox page) {
+        List<BlockBox> sequences = getSortedPageSequences();
+        int sequenceStartIndex = sequences == null || page == null ? -1 : getPageSequenceStart(sequences, page);
+        if (sequenceStartIndex == -1) {
+            return initialPageOffset(c) + pageNo;
         }
+        BlockBox sequenceStart = sequences.get(sequenceStartIndex);
+        return pageNo - getFirstPage(c, sequenceStart).getPageNo();
     }
 
     @CheckReturnValue
-    public int getRelativePageNo(RenderingContext c) {
-        List<BlockBox> sequences = getSortedPageSequences();
-        int initial = 0;
-        if (c.getInitialPageNo() > 0) {
-            initial = c.getInitialPageNo() - 1;
-        }
-        if (sequences == null) {
-            return initial + c.getPageNo();
-        } else {
-            int sequenceStartIndex = getPageSequenceStart(sequences, c.getPage());
-            if (sequenceStartIndex == -1) {
-                return initial + c.getPageNo();
-            } else {
-                BlockBox block = sequences.get(sequenceStartIndex);
-                return c.getPageNo() - getFirstPage(c, block).getPageNo();
-            }
-        }
+    private static int initialPageOffset(RenderingContext c) {
+        return c.getInitialPageNo() > 0 ? c.getInitialPageNo() - 1 : 0;
     }
 
     @CheckReturnValue
     public int getRelativePageCount(RenderingContext c) {
         List<BlockBox> sequences = getSortedPageSequences();
-        int initial = 0;
-        if (c.getInitialPageNo() > 0) {
-            initial = c.getInitialPageNo() - 1;
-        }
+        int initial = initialPageOffset(c);
         if (sequences == null) {
             return initial + c.getPageCount();
         } else {
