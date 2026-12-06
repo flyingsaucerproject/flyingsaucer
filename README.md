@@ -46,17 +46,46 @@ Flying Saucer from version 10.0.0, requires Java 21 or later.
 
 ## GETTING STARTED
 
-See the sample code under the `flying-saucer-examples` directory.
+The following example renders a well-formed XHTML document to `output.pdf` using
+`flying-saucer-pdf`:
 
-`flying-saucer-core`, `flying-saucer-pdf`, and `flying-saucer-swt` must be on the
-build path, as well as the SWT JAR for your OS.
+```java
+import java.io.FileOutputStream;
+import org.xhtmlrenderer.pdf.ITextRenderer;
+
+public class HtmlToPdf {
+    public static void main(String[] args) throws Exception {
+        ITextRenderer renderer = new ITextRenderer();
+        renderer.setDocumentFromString("""
+                <!DOCTYPE html>
+                <html xmlns="http://www.w3.org/1999/xhtml">
+                  <body>
+                    <h1>Hello, Flying Saucer!</h1>
+                  </body>
+                </html>
+                """);
+        renderer.layout();
+
+        try (FileOutputStream output = new FileOutputStream("output.pdf")) {
+            renderer.createPDF(output);
+        }
+    }
+}
+```
+
+See the sample code under the `flying-saucer-examples` directory for complete
+examples, including rendering existing documents and images.
+
+For PDF rendering, `flying-saucer-core` and `flying-saucer-pdf` must be on the
+build path. For SWT output, also include `flying-saucer-swt` and the SWT JAR for
+your OS.
 
 `org.xhtmlrenderer.demo.browser.BrowserStartup` will start the browser demo.
 
 Other notable entry points include:
 
 * `org.xhtmlrenderer.simple.XHTMLPanel`
-* `org.xhtmlrenderer.pdf.PDFRenderer`
+* `org.xhtmlrenderer.pdf.ITextRenderer`
 * `org.xhtmlrenderer.simple.ImageRenderer`
 
 
