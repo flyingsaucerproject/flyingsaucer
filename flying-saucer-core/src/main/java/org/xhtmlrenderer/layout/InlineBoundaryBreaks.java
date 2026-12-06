@@ -15,7 +15,7 @@ import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
 import java.text.BreakIterator;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
@@ -41,8 +41,8 @@ final class InlineBoundaryBreaks {
     private final List<Styleable> content;
     private final int cbWidth;
     private final @Nullable Lead[] leads;
-    /** Whether an edge comes from each box on, before any other content: see {@link #edgeFrom(int)}. */
-    private final @Nullable Boolean[] edgesFrom;
+    /** What comes first from each box on: see {@link #nextFrom(int)}. */
+    private final @Nullable Next[] nextFrom;
 
     /**
      * The text of a box up to its first break point.
@@ -60,7 +60,7 @@ final class InlineBoundaryBreaks {
         this.content = content;
         this.cbWidth = cbWidth;
         this.leads = new Lead[content.size()];
-        this.edgesFrom = new Boolean[content.size()];
+        this.nextFrom = new Next[content.size()];
     }
 
     /** No break point between the text of the box at {@code index} and the text before it. */
@@ -93,50 +93,80 @@ final class InlineBoundaryBreaks {
     /**
      * A border or padding follows the text of the box at {@code index} before any other content: a space separator at
      * the end of the text does not hang there (CSS Text 3, § 8.2). It is the right edge of a box which ends, or the left
-     * edge of an empty box after the text. Lines run left to right. A margin does not count, nor a box out of the flow.
+     * edge of a box after the text with no content in it. Lines run left to right. A margin does not count, nor a box
+     * out of the flow.
      */
     @CheckReturnValue
     boolean edgeAfterText(int index) {
         Styleable child = content.get(index);
         if (!(child instanceof InlineBox) && isTransparent(child)) {
-            return edgeFrom(index + 1); // out of the flow
+            return nextFrom(index + 1) == Next.EDGE; // out of the flow
         }
         if (!(child instanceof InlineBox box)) {
             return false;
         }
-        return box.isEndsHere() && hasEdge(box.getStyle(), Edge.RIGHT) || edgeFrom(index + 1);
+        return box.isEndsHere() && hasEdge(box.getStyle(), Edge.RIGHT) || nextFrom(index + 1) == Next.EDGE;
+    }
+
+    /** What comes first from a box on: a border or padding, other content, or neither up to the end of the block. */
+    private enum Next {
+        EDGE, CONTENT, NONE
+    }
+
+    /** What the box at {@code index} adds to the search for an edge. */
+    private enum Step {
+        /** A right edge, or the left edge of an empty box: the search ends with an edge. */
+        EDGE,
+        /** Content: the search ends without an edge. */
+        CONTENT,
+        /** The left edge of a box with content in it: it moves with that content, so the content after it decides. */
+        LEFT_EDGE,
+        /** Nothing: the search goes on. */
+        NONE
     }
 
     /**
-     * A border or padding comes from the box at {@code index} on, before any other content. The boxes on the way all
-     * give the same answer, so each is checked once: the answer is kept for each of them.
+     * What comes first from the box at {@code index} on. The boxes on the way give the answer from what comes after them,
+     * so each is checked once: the answer is kept for each of them.
      */
-    private boolean edgeFrom(int index) {
-        int end = index;
-        Boolean edge = null;
-        while (edge == null && end < content.size()) {
-            edge = edgesFrom[end] != null ? edgesFrom[end] : edgeAt(end);
-            end++;
+    private Next nextFrom(int index) {
+        List<Step> steps = new ArrayList<>();
+        Next next = Next.NONE;
+        for (int i = index; i < content.size(); i++) {
+            if (nextFrom[i] != null) {
+                next = nextFrom[i];
+                break;
+            }
+            Step step = stepAt(i);
+            if (step == Step.EDGE || step == Step.CONTENT) {
+                next = step == Step.EDGE ? Next.EDGE : Next.CONTENT;
+                nextFrom[i] = next;
+                break;
+            }
+            steps.add(step);
         }
-        boolean found = Boolean.TRUE.equals(edge);
-        Arrays.fill(edgesFrom, index, end, found);
-        return found;
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            if (steps.get(i) == Step.LEFT_EDGE && next != Next.CONTENT) {
+                next = Next.EDGE;
+            }
+            nextFrom[index + i] = next;
+        }
+        return next;
     }
 
-    /** The box at {@code index} ends the search for an edge with that answer, or lets it go on ({@code null}). */
-    private @Nullable Boolean edgeAt(int index) {
+    private Step stepAt(int index) {
         Styleable child = content.get(index);
         if (!(child instanceof InlineBox) && isTransparent(child)) {
-            return null; // out of the flow
+            return Step.NONE; // out of the flow
         }
         if (!(child instanceof InlineBox box) || !disappears(box)) {
-            return false;
+            return Step.CONTENT;
         }
         CalculatedStyle style = box.getStyle();
-        if (box.isStartsHere() && hasEdge(style, Edge.LEFT) || box.isEndsHere() && hasEdge(style, Edge.RIGHT)) {
-            return true;
+        if (box.isEndsHere() && (hasEdge(style, Edge.RIGHT) || box.isStartsHere() && hasEdge(style, Edge.LEFT))) {
+            return Step.EDGE;
         }
-        return null;
+        return box.isStartsHere() && hasEdge(style, Edge.LEFT) ? Step.LEFT_EDGE : Step.NONE;
     }
 
     private boolean hasEdge(CalculatedStyle style, Edge edge) {

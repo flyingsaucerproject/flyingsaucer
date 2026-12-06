@@ -207,6 +207,13 @@ class NowrapLineBreakTest {
                 .containsExactly("xx", "yyyyy\u2003");
     }
 
+    /** The left padding of a box with only empty boxes in it stays on the line with the space. */
+    @Test
+    void aTrailingSpaceSeparatorBeforeALeftPaddingWithNoContentAfterItMovesATextWhichMayNotBreak() {
+        assertThat(lines(layout("<div style='width: 85px'>xx <span style='white-space: nowrap'>yyyyy&#x2003;<b style='padding-left: 20px'><i></i></b></span></div>")))
+                .containsExactly("xx", "yyyyy ");
+    }
+
     /** A trailing ogham space mark is removed at the end of the line (CSS Text 3, § 4.1.2), even before a right padding. */
     @Test
     void aTrailingOghamSpaceMarkBeforeARightPaddingDoesNotMoveATextWhichMayNotBreak() {
