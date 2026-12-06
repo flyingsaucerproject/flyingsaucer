@@ -248,11 +248,11 @@ final class InlineBoundaryBreaks {
         if (newLine >= 0 && newLine < end) {
             end = newLine;
         }
-        // A space before a break point disappears or hangs at the end of a line, but a preserved space in pre stays, and
-        // a space separator before a right border or padding does not hang
+        // A space before a break point disappears or hangs at the end of a line, as the Breaker counts it: a preserved
+        // space in pre stays, and a space before a right border or padding does not hang
         boolean edgeAfter = end == text.length() && edgeAfterText(index);
         String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end)
-                : stripTrailingSpace(text.substring(0, end), edgeAfter, collapsesSpaces(style));
+                : text.substring(0, TextUtil.visibleEnd(text, 0, end, collapsesSpaces(style), edgeAfter));
         if (lead.isEmpty()) {
             return Lead.NOT_GLUED;
         }
@@ -374,22 +374,5 @@ final class InlineBoundaryBreaks {
     /** {@code word-break: break-all} adds places to break only where {@code white-space} lets the text wrap. */
     private static boolean breaksAnywhere(CalculatedStyle style) {
         return style.getWordBreak() == IdentValue.BREAK_ALL && !isUnbreakable(style);
-    }
-
-    /**
-     * The text without its trailing white space. Where {@code keepSeparators}, the space separators which hang stay: all
-     * but U+0020, and U+1680, which is removed where the spaces collapse (CSS Text 3, § 4.1.2).
-     */
-    private static String stripTrailingSpace(String text, boolean keepSeparators, boolean collapses) {
-        int end = text.length();
-        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))
-                && !(keepSeparators && hangs(text.charAt(end - 1), collapses))) {
-            end--;
-        }
-        return text.substring(0, end);
-    }
-
-    private static boolean hangs(char ch, boolean collapses) {
-        return ch != ' ' && !(collapses && isCollapsibleSpace(ch)) && Character.getType(ch) == Character.SPACE_SEPARATOR;
     }
 }

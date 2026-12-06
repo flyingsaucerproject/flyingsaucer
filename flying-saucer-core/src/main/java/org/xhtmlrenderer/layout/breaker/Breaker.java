@@ -191,8 +191,9 @@ public class Breaker {
      */
     private static Visible visible(LayoutContext c, CalculatedStyle style, FSFont font, String master, int start,
                                    List<Part> parts, int end, int width, boolean edgeAfter) {
-        int collapsedEnd = TextUtil.collapsesSpaces(style) ? TextUtil.collapsedEnd(master, start, end) : end;
-        int visibleEnd = edgeAfter ? collapsedEnd : TextUtil.hangingEnd(master, start, collapsedEnd);
+        boolean collapses = TextUtil.collapsesSpaces(style);
+        int collapsedEnd = collapses ? TextUtil.collapsedEnd(master, start, end) : end;
+        int visibleEnd = TextUtil.visibleEnd(master, start, end, collapses, edgeAfter);
         if (visibleEnd == end) {
             return new Visible(width, 0);
         }

@@ -170,6 +170,16 @@ public class TextUtil {
         return hangingEnd;
     }
 
+    /**
+     * The end of {@code text} between {@code start} and {@code end} without the spaces which do not count at the end of
+     * a line: those which collapse, and the space separators which hang, unless a border or padding follows ({@code edgeAfter}).
+     */
+    @CheckReturnValue
+    public static int visibleEnd(String text, int start, int end, boolean collapses, boolean edgeAfter) {
+        int collapsedEnd = collapses ? collapsedEnd(text, start, end) : end;
+        return edgeAfter ? collapsedEnd : hangingEnd(text, start, collapsedEnd);
+    }
+
     private static String capitalizeWords(String text) {
         if (text.isEmpty()) {
             return text;
