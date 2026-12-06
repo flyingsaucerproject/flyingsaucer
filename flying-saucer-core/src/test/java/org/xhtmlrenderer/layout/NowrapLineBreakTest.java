@@ -388,6 +388,46 @@ class NowrapLineBreakTest {
                 .containsExactly("x", "yyyyyyy");
     }
 
+    /**
+     * The left padding of a box which has content after it moves to the next line with that content:
+     * nothing is between the space and the end of the line, so the space still hangs.
+     */
+    @Test
+    void aTrailingSpaceSeparatorBeforeALeftPaddedBoxWithContentDoesNotMoveTheWordBeforeIt() {
+        assertThat(lines(layout("<div style='width: 85px'>xx yyyyy&#x2003;<b style='padding-left: 20px'><i>zzz</i></b></div>")))
+                .containsExactly("xx yyyyy ", "zzz");
+    }
+
+    /**
+     * The space before the right padding of a preserved text counts the same way when the text is glued to the
+     * text before it as when the text itself is laid out: the glued texts move to the next line together.
+     */
+    @Test
+    void aPreservedSpaceBeforeARightPaddingCountsForTheTextGluedBeforeIt() {
+        assertThat(lines(layout("<div style='width: 95px'>aa xx<span style='white-space: pre-wrap; padding-right: 20px'>yy </span></div>")))
+                .containsExactly("aa", "xxyy ");
+    }
+
+    /** A space separator at the end of the last line of a preserved text hangs too: it does not move the aligned line. */
+    @ParameterizedTest
+    @ValueSource(strings = {"pre-wrap", "pre-line"})
+    void aHangingSpaceAtTheEndOfAPreservedTextDoesNotMoveAnAlignedLine(String whiteSpace) {
+        String div = "<div style='width: 100px; text-align: right; white-space: " + whiteSpace + "'>xx yyyy";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;</div>")).get(0);
+
+        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</div>")).get(0).getX());
+    }
+
+    /** A hanging space does not count when the line is justified either (CSS Text 3, § 4.1.3). */
+    @Test
+    void aHangingSpaceDoesNotKeepALineFromBeingJustified() {
+        List<LineBox> lines = lineBoxes(layout("<div style='width: 75px; text-align: justify'>xx yyyy&#x2003;zz</div>"));
+
+        assertThat(lines).extracting(NowrapLineBreakTest::text).containsExactly("xx yyyy ", "zz");
+        assertThat(lines.get(0).getJustificationInfo()).isNotNull();
+    }
+
     private static Box layout(String body) {
         return layout("", body);
     }
