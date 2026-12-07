@@ -96,8 +96,11 @@ public class LineBox extends Box implements InlinePaintable {
     /** The width of the spaces which hang at the end of the line: they do not count for its alignment. */
     private int _hangingWidth;
 
-    /** The spaces at the end of the line hang only where they overflow it, see {@link #findHangingWidth(boolean)}. */
-    private boolean _hangsConditionally;
+    /**
+     * The width of the spaces after those, which hang only where they overflow the line: see
+     * {@link #findHangingWidth(CssContext, boolean)}.
+     */
+    private int _conditionalHangingWidth;
 
     public LineBox(@Nullable Box parent, @Nullable CalculatedStyle style) {
         super(parent, style);
@@ -560,17 +563,32 @@ public class LineBox extends Box implements InlinePaintable {
     /**
      * Finds the width of the spaces which hang at the end of the line, see {@link InlineText#hangingWidth()}. In
      * {@code pre-wrap}, the spaces before a forced break, such as a new line or the end of the block, hang only where
-     * they do not fit (CSS Text 3, § 4.1.3).
+     * they do not fit (CSS Text 3, § 4.1.3). The spaces before those hang only where all of those do.
      */
     public void findHangingWidth(CssContext c, boolean forcedBreak) {
-        List<InlineText> texts = trailingTexts(c);
-        _hangingWidth = texts.stream().mapToInt(InlineText::hangingWidth).sum();
-        // The spaces decide how they hang: a text with none, such as a new line, does not
-        _hangsConditionally = forcedBreak && texts.stream()
-                .filter(text -> text.hangingWidth() > 0)
-                .findFirst()
-                .map(text -> text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP)
-                .orElse(false);
+        int unconditional = 0;
+        int conditional = 0;
+        boolean atConditional = forcedBreak;
+        for (InlineText text : trailingTexts(c)) {
+            int width = text.hangingWidth();
+            if (width == 0) {
+                continue; // a text without spaces which hang, such as a new line
+            }
+            atConditional = atConditional && text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+            if (atConditional) {
+                conditional += width;
+            } else {
+                unconditional += width;
+            }
+        }
+        _hangingWidth = unconditional;
+        _conditionalHangingWidth = conditional;
+    }
+
+    /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
+    private int hangingWidth(int available) {
+        int conditional = Math.min(_conditionalHangingWidth, Math.max(0, getContentWidth() - available));
+        return conditional == _conditionalHangingWidth ? conditional + _hangingWidth : conditional;
     }
 
     /**
@@ -604,14 +622,6 @@ public class LineBox extends Box implements InlinePaintable {
             }
         }
         return c == null || !box.isStartsHere() || box.getBorder(c).left() <= 0 && box.getPadding(c).left() <= 0;
-    }
-
-    /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
-    private int hangingWidth(int available) {
-        if (!_hangsConditionally) {
-            return _hangingWidth;
-        }
-        return Math.min(_hangingWidth, Math.max(0, getContentWidth() - available));
     }
 
     /** The width for the content of the line, between the floats beside it. */

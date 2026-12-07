@@ -495,6 +495,39 @@ class NowrapLineBreakTest {
         assertThat(line.getX()).isLessThan(lineBoxes(layout(div + after)).get(0).getX());
     }
 
+    /**
+     * A space separator before pre-wrap spaces at the end of the block hangs whole where all of these hang, as they
+     * overflow (CSS Text 3, § 4.1.3): only the text before it counts for the alignment.
+     */
+    @Test
+    void aHangingSpaceBeforePreWrapSpacesWhichAllHangHangsWhole() {
+        // "xx" ends at 19px, the em space at the edge at 29px, the pre-wrap space at 39px: it lies whole beyond the edge
+        String div = "<div style='width: 29px; text-align: right'>xx";
+
+        LineBox line = lineBoxes(layout(div + "<span>&#x2003;</span><span style='white-space: pre-wrap'> </span></div>")).get(0);
+
+        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</div>")).get(0).getX());
+    }
+
+    /** A space separator before pre-wrap spaces which overflow only in part does not hang: only their overflow does. */
+    @Test
+    void aHangingSpaceBeforePreWrapSpacesWhichOverflowInPartDoesNotHang() {
+        // The pre-wrap space from 29px to 39px overflows by 9px: these 9px hang, the em space does not
+        LineBox line = lineBoxes(layout("<div style='width: 30px; text-align: right'>xx"
+                + "<span>&#x2003;</span><span style='white-space: pre-wrap'> </span></div>")).get(0);
+
+        assertThat(line.getX()).isZero();
+    }
+
+    /** A space separator before pre-wrap spaces at the end of the block does not hang where these fit. */
+    @Test
+    void aHangingSpaceBeforePreWrapSpacesWhichFitDoesNotHang() {
+        LineBox line = lineBoxes(layout("<div style='width: 100px; text-align: right'>xx"
+                + "<span>&#x2003;</span><span style='white-space: pre-wrap'> </span></div>")).get(0);
+
+        assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
+    }
+
     /** In pre-wrap, the spaces before a soft wrap hang, even where the text they end fits whole. */
     @Test
     void aSpaceBeforeASoftWrapInPreWrapHangs() {
