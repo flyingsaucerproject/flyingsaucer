@@ -485,6 +485,20 @@ class BreakerTest {
         assertThat(context.isNeedsNewLine()).isTrue();
     }
 
+    /** The spaces before a new line which does not fit do not hang on the shorter line the text breaks into. */
+    @Test
+    void theSpacesBeforeANewLineWhichDoesNotFitDoNotHangOnAShorterLine() {
+        when(style.getWhitespace()).thenReturn(IdentValue.PRE_WRAP);
+        when(style.getWordBreak()).thenReturn(IdentValue.BREAK_ALL);
+
+        LineBreakContext context = new LineBreakContext("AAAA   \n", null);
+        // "AA" measures 11 and fits, "AAA" measures 17
+        Breaker.breakText(c, context, 12, 12, style);
+
+        assertThat(context.getEnd()).isEqualTo(2);
+        assertThat(context.hangingWidth()).isZero();
+    }
+
     /**
      * A line measures the spaces which hang or disappear at its end only at the break point it ends at: at each break
      * point, that would measure the line again from its start, and take time quadratic in its length.

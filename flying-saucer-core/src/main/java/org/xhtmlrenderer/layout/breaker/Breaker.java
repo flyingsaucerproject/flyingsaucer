@@ -168,6 +168,8 @@ public class Breaker {
         }
 
         context.setEndsOnNL(false);
+        // The line does not end at the new line: the spaces before it are no longer at its end
+        context.setHangingWidth(0);
 
         boolean tryToBreakAnywhere = style.getWordBreak() == IdentValue.BREAK_ALL;
 
