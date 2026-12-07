@@ -128,6 +128,11 @@ public class Breaker {
                 context.setWidth(TextUtil.textWidth(c, style, font, master.substring(context.getStart(), eol)));
                 context.setNeedsNewLine(true);
                 context.setEndsOnNL(true);
+                if (whitespace != IdentValue.PRE && eol > context.getStart()) {
+                    // The spaces before the new line may hang: see LineBox.findHangingWidth
+                    context.setHangingWidth(visible(c, style, font, master, context.getStart(),
+                            List.of(new Part(context.getStart(), 0)), eol, context.getWidth(), false).hanging());
+                }
                 if (whitespace == IdentValue.PRE && eol > context.getStart()) {
                     // The text before the new line may not break: it moves whole to the next line if it does not fit
                     checkGluedWidthFits(context, context.getWidth(), avail + endEdges, 0);
@@ -143,10 +148,9 @@ public class Breaker {
                 if (width + gluedWidthAfter <= avail) {
                     context.setEnd(context.getLast());
                     context.setWidth(width);
-                    if (gluedWidthAfter == 0 && whitespace == IdentValue.PRE_LINE) {
-                        // The space separators at the end hang here too: they do not count for the alignment. In pre-wrap,
-                        // the end of the block is a forced break: the spaces before it hang only where they do not fit,
-                        // and these fit (CSS Text 3, § 4.1.3).
+                    if (gluedWidthAfter == 0) {
+                        // The space separators at the end hang here too: they do not count for the alignment. Where the
+                        // line ends at a forced break, LineBox.findHangingWidth decides how much of them hangs.
                         context.setHangingWidth(visible(c, style, font, master, context.getStart(),
                                 List.of(new Part(context.getStart(), 0)), context.getEnd(), width,
                                 context.edgeAfterText()).hanging());

@@ -96,6 +96,9 @@ public class LineBox extends Box implements InlinePaintable {
     /** The width of the spaces which hang at the end of the line: they do not count for its alignment. */
     private int _hangingWidth;
 
+    /** The spaces at the end of the line hang only where they overflow it, see {@link #findHangingWidth(boolean)}. */
+    private boolean _hangsConditionally;
+
     public LineBox(@Nullable Box parent, @Nullable CalculatedStyle style) {
         super(parent, style);
     }
@@ -215,10 +218,10 @@ public class LineBox extends Box implements InlinePaintable {
             int midpoint = leftFloatDistance +
                 (getParent().getContentWidth() - leftFloatDistance - rightFloatDistance) / 2;
 
-            calcX = midpoint - (getContentWidth() - _hangingWidth + getContentStart()) / 2;
+            calcX = midpoint - (getContentWidth() - hangingWidth(availableWidth()) + getContentStart()) / 2;
         } else if (align == IdentValue.RIGHT) {
             int floatDistance = getFloatDistances().rightFloatDistance();
-            calcX = getParent().getContentWidth() - floatDistance - getContentWidth() + _hangingWidth;
+            calcX = getParent().getContentWidth() - floatDistance - getContentWidth() + hangingWidth(availableWidth());
         }
 
         if (calcX != getX()) {
@@ -241,7 +244,7 @@ public class LineBox extends Box implements InlinePaintable {
                 leftFloatDistance - rightFloatDistance - getContentStart();
 
             // The spaces which hang do not count for the width of the line (CSS Text 3, § 4.1.3)
-            int width = getContentWidth() - _hangingWidth;
+            int width = getContentWidth() - hangingWidth(available);
             if (available > width) {
                 int toAdd = available - width;
 
@@ -554,10 +557,30 @@ public class LineBox extends Box implements InlinePaintable {
         return null;
     }
 
-    /** Finds the width of the spaces which hang at the end of the line, see {@link InlineText#hangingWidth()}. */
-    public void findHangingWidth() {
+    /**
+     * Finds the width of the spaces which hang at the end of the line, see {@link InlineText#hangingWidth()}. In
+     * {@code pre-wrap}, the spaces before a forced break, such as a new line or the end of the block, hang only where
+     * they do not fit (CSS Text 3, § 4.1.3).
+     */
+    public void findHangingWidth(boolean forcedBreak) {
         InlineText text = findTrailingText();
         _hangingWidth = text == null ? 0 : text.hangingWidth();
+        _hangsConditionally = forcedBreak && text != null
+                && text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+    }
+
+    /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
+    private int hangingWidth(int available) {
+        if (!_hangsConditionally) {
+            return _hangingWidth;
+        }
+        return Math.min(_hangingWidth, Math.max(0, getContentWidth() - available));
+    }
+
+    /** The width for the content of the line, between the floats beside it. */
+    private int availableWidth() {
+        return getParent().getContentWidth() - getFloatDistances().leftFloatDistance()
+                - getFloatDistances().rightFloatDistance() - getContentStart();
     }
 
     public void trimTrailingSpace(LayoutContext c) {

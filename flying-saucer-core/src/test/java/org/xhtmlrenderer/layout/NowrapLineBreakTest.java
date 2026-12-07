@@ -439,6 +439,39 @@ class NowrapLineBreakTest {
         assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
     }
 
+    /** In pre-wrap, a new line is a forced break too: a space before it which fits counts for the alignment. */
+    @Test
+    void aSpaceWhichFitsBeforeANewLineInPreWrapCountsForTheAlignment() {
+        String div = "<div style='width: 100px; text-align: right; white-space: pre-wrap'>xx yyyy";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;\nzz</div>")).get(0);
+
+        assertThat(line.getX()).isLessThan(lineBoxes(layout(div + "\nzz</div>")).get(0).getX());
+        assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
+    }
+
+    /** In pre-wrap, the spaces before a soft wrap hang, even where the text they end fits whole. */
+    @Test
+    void aSpaceBeforeASoftWrapInPreWrapHangs() {
+        String div = "<div style='width: 100px; text-align: right; white-space: pre-wrap'><span>xx yyyy";
+        String after = "</span><span style='display: inline-block; width: 60px'>z</span></div>";
+
+        List<LineBox> lines = lineBoxes(layout(div + "&#x2003;" + after));
+
+        assertThat(lines).hasSize(2);
+        assertThat(lines.get(0).getX()).isEqualTo(lineBoxes(layout(div + after)).get(0).getX());
+    }
+
+    /** In pre-wrap, the spaces before a forced break which do not fit hang only by the width they overflow. */
+    @Test
+    void theSpacesBeforeAForcedBreakInPreWrapHangOnlyWhereTheyOverflow() {
+        LineBox line = lineBoxes(layout("<div style='width: 50px; text-align: right; white-space: pre-wrap'>"
+                + "xx" + "&#x2003;".repeat(4) + "</div>")).get(0);
+
+        assertThat(line.getContentWidth()).isGreaterThan(50);
+        assertThat(line.getX()).isZero();
+    }
+
     /** A hanging space does not count when the line is justified either (CSS Text 3, § 4.1.3). */
     @Test
     void aHangingSpaceDoesNotKeepALineFromBeingJustified() {
