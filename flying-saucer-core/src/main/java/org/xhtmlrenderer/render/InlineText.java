@@ -23,6 +23,7 @@ package org.xhtmlrenderer.render;
 import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Text;
+import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.extend.FSGlyphVector;
 import org.xhtmlrenderer.layout.FunctionData;
 import org.xhtmlrenderer.layout.LayoutContext;
@@ -90,10 +91,20 @@ public class InlineText implements InlineChild {
         _hangingWidth = hangingWidth;
     }
 
-    /** The text holds only spaces which collapse or hang at the end of a line. */
+    /**
+     * The text holds only spaces which collapse or hang at the end of a line, or nothing. The spaces of a text in
+     * {@code pre} do neither: they stay on the line as its content.
+     */
     @CheckReturnValue
     public boolean isOnlySpaces() {
-        return _hyphen.isEmpty() && TextUtil.hangingEnd(_masterText, _start, _end) == _start;
+        if (!_hyphen.isEmpty()) {
+            return false;
+        }
+        if (_start == _end) {
+            return true;
+        }
+        return getParent().getStyle().getWhitespace() != IdentValue.PRE
+                && TextUtil.hangingEnd(_masterText, _start, _end) == _start;
     }
 
     public boolean isEmpty() {

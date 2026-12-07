@@ -450,6 +450,15 @@ class NowrapLineBreakTest {
         assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</span></div>")).get(0).getX());
     }
 
+    /** A preserved space in pre does not hang: it keeps the space separator before it from hanging too. */
+    @Test
+    void aPreservedSpaceInPreKeepsTheSpaceBeforeItFromHanging() {
+        LineBox line = lineBoxes(layout("<div style='width: 100px; text-align: right'>xx yyyy&#x2003;"
+                + "<span style='white-space: pre'> </span></div>")).get(0);
+
+        assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
+    }
+
     /** A border or padding between two space separators keeps the one before it from hanging. */
     @Test
     void aPaddingBetweenTwoHangingSpacesKeepsTheFirstFromHanging() {
