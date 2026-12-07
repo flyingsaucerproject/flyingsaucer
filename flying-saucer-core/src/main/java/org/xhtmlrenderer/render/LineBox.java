@@ -565,8 +565,12 @@ public class LineBox extends Box implements InlinePaintable {
     public void findHangingWidth(CssContext c, boolean forcedBreak) {
         List<InlineText> texts = trailingTexts(c);
         _hangingWidth = texts.stream().mapToInt(InlineText::hangingWidth).sum();
-        _hangsConditionally = forcedBreak && !texts.isEmpty()
-                && texts.get(0).getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+        // The spaces decide how they hang: a text with none, such as a new line, does not
+        _hangsConditionally = forcedBreak && texts.stream()
+                .filter(text -> text.hangingWidth() > 0)
+                .findFirst()
+                .map(text -> text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP)
+                .orElse(false);
     }
 
     /**

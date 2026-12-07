@@ -484,6 +484,17 @@ class NowrapLineBreakTest {
         assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
     }
 
+    /** The spaces at the end of the line decide how they hang, not a new line in a box with another white-space after them. */
+    @Test
+    void aNewLineOfAnotherBoxDoesNotDecideHowThePreWrapSpacesBeforeItHang() {
+        String div = "<div style='width: 100px; text-align: right; white-space: pre-wrap'>xx yyyy";
+        String after = "<span style='white-space: pre-line'>\n</span>zz</div>";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;" + after)).get(0);
+
+        assertThat(line.getX()).isLessThan(lineBoxes(layout(div + after)).get(0).getX());
+    }
+
     /** In pre-wrap, the spaces before a soft wrap hang, even where the text they end fits whole. */
     @Test
     void aSpaceBeforeASoftWrapInPreWrapHangs() {
