@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * A text which may not break moves to the next line where it does not fit after a space, see
@@ -437,6 +438,39 @@ class NowrapLineBreakTest {
 
         assertThat(line.getX()).isLessThan(lineBoxes(layout(div + "</div>")).get(0).getX());
         assertThat(line.getX() + line.getContentWidth()).isEqualTo(100);
+    }
+
+    /** The space separators at the end of a line hang together, also where they are in several boxes. */
+    @Test
+    void theHangingSpacesInSeveralBoxesAllHang() {
+        String div = "<div style='width: 100px; text-align: right'><span>xx yyyy";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;</span><span>&#x2003;</span></div>")).get(0);
+
+        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</span></div>")).get(0).getX());
+    }
+
+    /** A border or padding between two space separators keeps the one before it from hanging. */
+    @Test
+    void aPaddingBetweenTwoHangingSpacesKeepsTheFirstFromHanging() {
+        String div = "<div style='width: 100px; text-align: right'>xx yyyy&#x2003;<b style='padding-left: 10px'>";
+
+        LineBox line = lineBoxes(layout(div + "&#x2003;</b></div>")).get(0);
+
+        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</b></div>")).get(0).getX());
+    }
+
+    /** The ogham space marks at the end of a line are all removed, also where they are in several boxes. */
+    @Test
+    void theOghamSpaceMarksInSeveralBoxesAreAllRemoved() {
+        String div = "<div style='width: 100px; text-align: right'><span>xx yyyy";
+
+        LineBox line = lineBoxes(layout(div + "&#x1680;</span><span>&#x1680;</span></div>")).get(0);
+        LineBox without = lineBoxes(layout(div + "</span></div>")).get(0);
+
+        // The text is measured again whole once the marks are removed: it may round a pixel off its parts
+        assertThat(line.getContentWidth()).isCloseTo(without.getContentWidth(), within(1));
+        assertThat(line.getX()).isCloseTo(without.getX(), within(1));
     }
 
     /** In pre-wrap, a new line is a forced break too: a space before it which fits counts for the alignment. */

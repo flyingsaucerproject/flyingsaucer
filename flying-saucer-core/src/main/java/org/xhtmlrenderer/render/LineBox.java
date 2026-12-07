@@ -562,11 +562,44 @@ public class LineBox extends Box implements InlinePaintable {
      * {@code pre-wrap}, the spaces before a forced break, such as a new line or the end of the block, hang only where
      * they do not fit (CSS Text 3, § 4.1.3).
      */
-    public void findHangingWidth(boolean forcedBreak) {
-        InlineText text = findTrailingText();
-        _hangingWidth = text == null ? 0 : text.hangingWidth();
-        _hangsConditionally = forcedBreak && text != null
-                && text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+    public void findHangingWidth(CssContext c, boolean forcedBreak) {
+        List<InlineText> texts = trailingTexts(c);
+        _hangingWidth = texts.stream().mapToInt(InlineText::hangingWidth).sum();
+        _hangsConditionally = forcedBreak && !texts.isEmpty()
+                && texts.get(0).getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+    }
+
+    /**
+     * The texts at the end of the line, last first: the spaces at the end of the line may run across several of them.
+     * They end at the first text with more than spaces, which they hold, or at other content. Where {@code c} is not
+     * {@code null}, a border or padding ends them too: the spaces before it do not hang (CSS Text 3, § 4.1.3).
+     */
+    private List<InlineText> trailingTexts(@Nullable CssContext c) {
+        List<InlineText> texts = new ArrayList<>();
+        for (int offset = getChildCount() - 1; offset >= 0; offset--) {
+            if (!(getChild(offset) instanceof InlineLayoutBox box) || !addTrailingTexts(box, texts, c)) {
+                break;
+            }
+        }
+        return texts;
+    }
+
+    /** Adds the texts at the end of the box to {@code texts}, last first: {@code false} where they end in the box. */
+    private static boolean addTrailingTexts(InlineLayoutBox box, List<InlineText> texts, @Nullable CssContext c) {
+        if (c != null && box.isEndsHere() && (box.getBorder(c).right() > 0 || box.getPadding(c).right() > 0)) {
+            return false;
+        }
+        for (int offset = box.getInlineChildCount() - 1; offset >= 0; offset--) {
+            boolean goesOn = switch (box.getInlineChild(offset)) {
+                case InlineText text -> text.isEmpty() || texts.add(text) && text.isOnlySpaces();
+                case InlineLayoutBox child -> addTrailingTexts(child, texts, c);
+                default -> false;
+            };
+            if (!goesOn) {
+                return false;
+            }
+        }
+        return c == null || !box.isStartsHere() || box.getBorder(c).left() <= 0 && box.getPadding(c).left() <= 0;
     }
 
     /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
@@ -583,12 +616,18 @@ public class LineBox extends Box implements InlinePaintable {
                 - getFloatDistances().rightFloatDistance() - getContentStart();
     }
 
+    /**
+     * Removes the collapsible spaces at the end of the line, also where they run across several texts. A border or
+     * padding does not keep them.
+     */
     public void trimTrailingSpace(LayoutContext c) {
-        InlineText text = findTrailingText();
-
-        if (text != null) {
-            if (TextUtil.collapsesSpaces(text.getParent().getStyle())) {
-                text.trimTrailingSpace(c);
+        for (InlineText text : trailingTexts(null)) {
+            if (!TextUtil.collapsesSpaces(text.getParent().getStyle())) {
+                return;
+            }
+            text.trimTrailingSpace(c);
+            if (!text.isEmpty()) {
+                return;
             }
         }
     }

@@ -872,7 +872,7 @@ public final class InlineBoxing {
 
         int totalLineWidth = positionHorizontally(c, current, 0);
         current.setContentWidth(totalLineWidth);
-        current.findHangingWidth(forcedBreak);
+        current.findHangingWidth(c, forcedBreak);
 
         positionVertically(c, block, current, markerData);
 

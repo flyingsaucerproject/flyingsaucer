@@ -90,6 +90,12 @@ public class InlineText implements InlineChild {
         _hangingWidth = hangingWidth;
     }
 
+    /** The text holds only spaces which collapse or hang at the end of a line. */
+    @CheckReturnValue
+    public boolean isOnlySpaces() {
+        return _hyphen.isEmpty() && TextUtil.hangingEnd(_masterText, _start, _end) == _start;
+    }
+
     public boolean isEmpty() {
         return _start == _end && _hyphen.isEmpty() && ! _containedLF;
     }
