@@ -20,7 +20,7 @@ import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
-import static org.xhtmlrenderer.layout.TextUtil.isCollapsibleSpace;
+import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
 import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
@@ -176,10 +176,13 @@ final class InlineBoundaryBreaks {
                 : style.getBorder(c).right() > 0 || style.getPaddingRect(cbWidth, c).right() > 0;
     }
 
-    /** The box has no text, or only spaces which disappear at the end of a line (CSS Text 3, § 4.1.2). */
+    /**
+     * The box has no text, or only spaces which collapse or hang at the end of a line (CSS Text 3, § 4.1.2, § 4.1.3), as
+     * {@link org.xhtmlrenderer.render.InlineText#isOnlySpaces()} counts them. The spaces of a text in {@code pre} stay.
+     */
     private static boolean disappears(InlineBox box) {
         String text = text(box);
-        return text.isEmpty() || collapsesSpaces(box.getStyle()) && text.chars().allMatch(ch -> isCollapsibleSpace((char) ch));
+        return text.isEmpty() || box.getStyle().getWhitespace() != IdentValue.PRE && hangingEnd(text, 0, text.length()) == 0;
     }
 
     private Lead lead(int index) {
