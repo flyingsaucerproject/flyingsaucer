@@ -21,6 +21,7 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
 import static org.xhtmlrenderer.layout.TextUtil.isCollapsibleSpace;
+import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
  * Finds where the text of a block runs across the boundary of two of its inline boxes with no place to break.
@@ -252,7 +253,7 @@ final class InlineBoundaryBreaks {
         // space in pre stays, and a space before a right border or padding does not hang
         boolean edgeAfter = end == text.length() && edgeAfterText(index);
         String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end)
-                : text.substring(0, TextUtil.visibleEnd(text, 0, end, collapsesSpaces(style), edgeAfter));
+                : text.substring(0, visibleEnd(text, 0, end, collapsesSpaces(style), edgeAfter));
         if (lead.isEmpty()) {
             return Lead.NOT_GLUED;
         }

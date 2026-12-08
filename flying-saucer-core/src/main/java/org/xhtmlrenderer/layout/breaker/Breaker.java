@@ -37,6 +37,10 @@ import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.xhtmlrenderer.layout.TextUtil.collapsedEnd;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
+import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
+
 /**
  * A utility class that scans the text of a single inline box, looking for the
  * next break point.
@@ -199,9 +203,9 @@ public class Breaker {
      */
     private static Visible visible(LayoutContext c, CalculatedStyle style, FSFont font, String master, int start,
                                    List<Part> parts, int end, int width, boolean edgeAfter) {
-        boolean collapses = TextUtil.collapsesSpaces(style);
-        int collapsedEnd = collapses ? TextUtil.collapsedEnd(master, start, end) : end;
-        int visibleEnd = TextUtil.visibleEnd(master, start, end, collapses, edgeAfter);
+        boolean collapses = collapsesSpaces(style);
+        int collapsedEnd = collapses ? collapsedEnd(master, start, end) : end;
+        int visibleEnd = visibleEnd(master, start, end, collapses, edgeAfter);
         if (visibleEnd == end) {
             return new Visible(width);
         }

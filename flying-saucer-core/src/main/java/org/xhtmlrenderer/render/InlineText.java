@@ -33,6 +33,9 @@ import org.xhtmlrenderer.util.Uu;
 
 import java.awt.*;
 
+import static org.xhtmlrenderer.layout.TextUtil.collapsedEnd;
+import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
+
 /**
  * A lightweight object which contains a chunk of text from an inline element.
  * It will never extend across a line break nor will it extend across an element
@@ -69,7 +72,7 @@ public class InlineText implements InlineChild {
 
     public void trimTrailingSpace(LayoutContext c) {
         // A trailing U+1680 is removed with the spaces where they collapse (CSS Text 3, § 4.1.2)
-        int end = _hyphen.isEmpty() ? TextUtil.collapsedEnd(_masterText, _start, _end) : _end;
+        int end = _hyphen.isEmpty() ? collapsedEnd(_masterText, _start, _end) : _end;
         if (end < _end) {
             _end = end;
             setWidth(TextUtil.textWidth(c, getParent().getStyle(),
@@ -104,7 +107,7 @@ public class InlineText implements InlineChild {
             return true;
         }
         return getParent().getStyle().getWhitespace() != IdentValue.PRE
-                && TextUtil.hangingEnd(_masterText, _start, _end) == _start;
+                && hangingEnd(_masterText, _start, _end) == _start;
     }
 
     public boolean isEmpty() {

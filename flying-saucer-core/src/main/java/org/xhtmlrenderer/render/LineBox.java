@@ -34,7 +34,6 @@ import org.xhtmlrenderer.layout.InlinePaintable;
 import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
 import org.xhtmlrenderer.layout.PaintingInfo;
-import org.xhtmlrenderer.layout.TextUtil;
 import org.xhtmlrenderer.util.XRRuntimeException;
 
 import java.awt.Rectangle;
@@ -48,6 +47,7 @@ import static java.lang.System.lineSeparator;
 import static java.util.Collections.emptyList;
 import static org.xhtmlrenderer.css.constants.CSSName.LETTER_SPACING;
 import static org.xhtmlrenderer.css.constants.IdentValue.NORMAL;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
 import static org.xhtmlrenderer.render.Box.Dump.RENDER;
 
 /**
@@ -636,7 +636,7 @@ public class LineBox extends Box implements InlinePaintable {
      */
     public void trimTrailingSpace(LayoutContext c) {
         for (InlineText text : trailingTexts(null)) {
-            if (!TextUtil.collapsesSpaces(text.getParent().getStyle())) {
+            if (!collapsesSpaces(text.getParent().getStyle())) {
                 return;
             }
             text.trimTrailingSpace(c);
