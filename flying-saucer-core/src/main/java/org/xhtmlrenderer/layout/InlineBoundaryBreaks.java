@@ -15,9 +15,13 @@ import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
 import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
+import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
+import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
  * Finds where the text of a block runs across the boundary of two of its inline boxes with no place to break.
@@ -38,6 +42,8 @@ final class InlineBoundaryBreaks {
     private final List<Styleable> content;
     private final int cbWidth;
     private final @Nullable Lead[] leads;
+    /** What comes first from each box on: see {@link #nextFrom(int)}. */
+    private final @Nullable Next[] nextFrom;
 
     /**
      * The text of a box up to its first break point.
@@ -55,6 +61,7 @@ final class InlineBoundaryBreaks {
         this.content = content;
         this.cbWidth = cbWidth;
         this.leads = new Lead[content.size()];
+        this.nextFrom = new Next[content.size()];
     }
 
     /** No break point between the text of the box at {@code index} and the text before it. */
@@ -84,6 +91,100 @@ final class InlineBoundaryBreaks {
         return width;
     }
 
+    /**
+     * A border or padding follows the text of the box at {@code index} before any other content: a space separator at
+     * the end of the text does not hang there (CSS Text 3, § 8.2). It is the right edge of a box which ends, or the left
+     * edge of a box after the text with no content in it. Lines run left to right. A margin does not count, nor a box
+     * out of the flow.
+     */
+    @CheckReturnValue
+    boolean edgeAfterText(int index) {
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return nextFrom(index + 1) == Next.EDGE; // out of the flow
+        }
+        if (!(child instanceof InlineBox box)) {
+            return false;
+        }
+        return box.isEndsHere() && hasEdge(box.getStyle(), Edge.RIGHT) || nextFrom(index + 1) == Next.EDGE;
+    }
+
+    /** What comes first from a box on: a border or padding, other content, or neither up to the end of the block. */
+    private enum Next {
+        EDGE, CONTENT, NONE
+    }
+
+    /** What the box at {@code index} adds to the search for an edge. */
+    private enum Step {
+        /** A right edge, or the left edge of an empty box: the search ends with an edge. */
+        EDGE,
+        /** Content: the search ends without an edge. */
+        CONTENT,
+        /** The left edge of a box with content in it: it moves with that content, so the content after it decides. */
+        LEFT_EDGE,
+        /** Nothing: the search goes on. */
+        NONE
+    }
+
+    /**
+     * What comes first from the box at {@code index} on. The boxes on the way give the answer from what comes after them,
+     * so each is checked once: the answer is kept for each of them.
+     */
+    private Next nextFrom(int index) {
+        List<Step> steps = new ArrayList<>();
+        Next next = Next.NONE;
+        for (int i = index; i < content.size(); i++) {
+            if (nextFrom[i] != null) {
+                next = nextFrom[i];
+                break;
+            }
+            Step step = stepAt(i);
+            if (step == Step.EDGE || step == Step.CONTENT) {
+                next = step == Step.EDGE ? Next.EDGE : Next.CONTENT;
+                nextFrom[i] = next;
+                break;
+            }
+            steps.add(step);
+        }
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            if (steps.get(i) == Step.LEFT_EDGE && next != Next.CONTENT) {
+                next = Next.EDGE;
+            }
+            nextFrom[index + i] = next;
+        }
+        return next;
+    }
+
+    private Step stepAt(int index) {
+        Styleable child = content.get(index);
+        if (!(child instanceof InlineBox) && isTransparent(child)) {
+            return Step.NONE; // out of the flow
+        }
+        if (!(child instanceof InlineBox box) || !disappears(box)) {
+            return Step.CONTENT;
+        }
+        CalculatedStyle style = box.getStyle();
+        if (box.isEndsHere() && (hasEdge(style, Edge.RIGHT) || box.isStartsHere() && hasEdge(style, Edge.LEFT))) {
+            return Step.EDGE;
+        }
+        return box.isStartsHere() && hasEdge(style, Edge.LEFT) ? Step.LEFT_EDGE : Step.NONE;
+    }
+
+    private boolean hasEdge(CalculatedStyle style, Edge edge) {
+        return edge == Edge.LEFT
+                ? style.getBorder(c).left() > 0 || style.getPaddingRect(cbWidth, c).left() > 0
+                : style.getBorder(c).right() > 0 || style.getPaddingRect(cbWidth, c).right() > 0;
+    }
+
+    /**
+     * The box has no text, or only spaces which collapse or hang at the end of a line (CSS Text 3, § 4.1.2, § 4.1.3), as
+     * {@link org.xhtmlrenderer.render.InlineText#isOnlySpaces()} counts them. The spaces of a text in {@code pre} stay.
+     */
+    private static boolean disappears(InlineBox box) {
+        String text = text(box);
+        return text.isEmpty() || box.getStyle().getWhitespace() != IdentValue.PRE && hangingEnd(text, 0, text.length()) == 0;
+    }
+
     private Lead lead(int index) {
         Lead lead = leads[index];
         if (lead == null) {
@@ -99,7 +200,7 @@ final class InlineBoundaryBreaks {
         }
         Styleable previousContent = previousContent(index);
         if (previousContent instanceof BlockBox atomic) {
-            return mayBreakAfter(atomic, box) ? Lead.NOT_GLUED : lead(box, firstBreakPoint(box));
+            return mayBreakAfter(atomic, box) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
         if (!(previousContent instanceof InlineBox previous)) {
             return Lead.NOT_GLUED;
@@ -112,7 +213,7 @@ final class InlineBoundaryBreaks {
         }
         if (breaksAnywhere(previous.getStyle())) {
             // The text before may break after its last letter, where white-space lets the line wrap there
-            return mayBreakBetween(previous, box, before) ? Lead.NOT_GLUED : lead(box, firstBreakPoint(box));
+            return mayBreakBetween(previous, box, before) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
         String text = text(box);
         String joined = before + text;
@@ -128,7 +229,7 @@ final class InlineBoundaryBreaks {
             bp = iterator.next();
         }
 
-        return lead(box, bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length());
+        return lead(index, box, bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length());
     }
 
     /** The first break point in the text of the box, after its first character. */
@@ -142,8 +243,8 @@ final class InlineBoundaryBreaks {
         return bp.position() == BreakIterator.DONE ? text.length() : bp.position();
     }
 
-    /** The text of the box up to {@code breakPoint}, glued to the content before it. */
-    private Lead lead(InlineBox box, int breakPoint) {
+    /** The text of the box at {@code index} up to {@code breakPoint}, glued to the content before it. */
+    private Lead lead(int index, InlineBox box, int breakPoint) {
         CalculatedStyle style = box.getStyle();
         String text = text(box);
         int end = isUnbreakable(style) ? text.length() : breakPoint;
@@ -151,8 +252,11 @@ final class InlineBoundaryBreaks {
         if (newLine >= 0 && newLine < end) {
             end = newLine;
         }
-        // A space before a break point disappears or hangs at the end of a line, but a preserved space in pre stays
-        String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end) : stripTrailingSpace(text.substring(0, end));
+        // A space before a break point disappears or hangs at the end of a line, as the Breaker counts it: a preserved
+        // space in pre stays, and a space before a right border or padding does not hang
+        boolean edgeAfter = end == text.length() && edgeAfterText(index);
+        String lead = style.getWhitespace() == IdentValue.PRE ? text.substring(0, end)
+                : text.substring(0, visibleEnd(text, 0, end, collapsesSpaces(style), edgeAfter));
         if (lead.isEmpty()) {
             return Lead.NOT_GLUED;
         }
@@ -271,22 +375,8 @@ final class InlineBoundaryBreaks {
         return whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE;
     }
 
-    /** The spaces of the box collapse, so a space at the end of a line disappears. */
-    private static boolean collapsesSpaces(CalculatedStyle style) {
-        IdentValue whitespace = style.getWhitespace();
-        return whitespace == IdentValue.NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE;
-    }
-
     /** {@code word-break: break-all} adds places to break only where {@code white-space} lets the text wrap. */
     private static boolean breaksAnywhere(CalculatedStyle style) {
         return style.getWordBreak() == IdentValue.BREAK_ALL && !isUnbreakable(style);
-    }
-
-    private static String stripTrailingSpace(String text) {
-        int end = text.length();
-        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) {
-            end--;
-        }
-        return text.substring(0, end);
     }
 }

@@ -47,6 +47,7 @@ import static java.lang.System.lineSeparator;
 import static java.util.Collections.emptyList;
 import static org.xhtmlrenderer.css.constants.CSSName.LETTER_SPACING;
 import static org.xhtmlrenderer.css.constants.IdentValue.NORMAL;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
 import static org.xhtmlrenderer.render.Box.Dump.RENDER;
 
 /**
@@ -91,6 +92,21 @@ public class LineBox extends Box implements InlinePaintable {
      * content, in dots. Zero unless the line was justified.
      */
     private int _justifiedContentWidth;
+
+    /** The width of the spaces which hang at the end of the line: they do not count for its alignment. */
+    private int _hangingWidth;
+
+    /**
+     * The width of the spaces after those, which hang only where they overflow the line: see
+     * {@link #findHangingWidth(CssContext, boolean)}.
+     */
+    private int _conditionalHangingWidth;
+
+    /** The characters of the spaces which hang at the end of the line, as justification counts them. */
+    private CharCounts _hangingChars = new CharCounts();
+
+    /** The text whose last character before the hanging spaces ends the line, or {@code null} if no text does. */
+    private @Nullable InlineText _lastVisibleText;
 
     public LineBox(@Nullable Box parent, @Nullable CalculatedStyle style) {
         super(parent, style);
@@ -211,10 +227,10 @@ public class LineBox extends Box implements InlinePaintable {
             int midpoint = leftFloatDistance +
                 (getParent().getContentWidth() - leftFloatDistance - rightFloatDistance) / 2;
 
-            calcX = midpoint - (getContentWidth() + getContentStart()) / 2;
+            calcX = midpoint - (getContentWidth() - hangingWidth(availableWidth()) + getContentStart()) / 2;
         } else if (align == IdentValue.RIGHT) {
             int floatDistance = getFloatDistances().rightFloatDistance();
-            calcX = getParent().getContentWidth() - floatDistance - getContentWidth();
+            calcX = getParent().getContentWidth() - floatDistance - getContentWidth() + hangingWidth(availableWidth());
         }
 
         if (calcX != getX()) {
@@ -236,11 +252,17 @@ public class LineBox extends Box implements InlinePaintable {
             int available = getParent().getContentWidth() -
                 leftFloatDistance - rightFloatDistance - getContentStart();
 
-            if (available > getContentWidth()) {
-                int toAdd = available - getContentWidth();
+            // The spaces which hang do not count for the width of the line (CSS Text 3, § 4.1.3)
+            int width = getContentWidth() - hangingWidth(available);
+            if (available > width) {
+                int toAdd = available - width;
 
                 InlineText lastText = lastText();
-                CharCounts gaps = countJustifiableGaps(lastText);
+                // The line ends with the last character which does not hang where all of its spaces hang
+                boolean allHang = hangingWidth(available) == _hangingWidth + _conditionalHangingWidth;
+                CharCounts gaps = allHang && _hangingWidth + _conditionalHangingWidth > 0
+                        ? countJustifiableGaps(_lastVisibleText, _hangingChars, true)
+                        : countJustifiableGaps(lastText, new CharCounts(), false);
 
                 // with a single character, or none, there is no gap to spread the space over
                 if (gaps.getNonSpaceCount() == 0 && gaps.getSpaceCount() == 0) {
@@ -328,9 +350,14 @@ public class LineBox extends Box implements InlinePaintable {
 
     /**
      * Counts the characters of this line that are followed by a gap to spread its extra space
-     * into: all the justifiable ones but the line's final character, held by {@code lastText}.
+     * into: all the justifiable ones but the line's final character, held by {@code lastText},
+     * and but the {@code hanging} characters after it, which do not count for the width of the
+     * line (CSS Text 3, § 4.1.3).
+     *
+     * @param beforeHanging the final character of the line is the last of {@code lastText}
+     *                      before the spaces which hang
      */
-    private CharCounts countJustifiableGaps(@Nullable InlineText lastText) {
+    private CharCounts countJustifiableGaps(@Nullable InlineText lastText, CharCounts hanging, boolean beforeHanging) {
         CharCounts result = new CharCounts();
 
         for (Box b : getChildren()) {
@@ -338,9 +365,11 @@ public class LineBox extends Box implements InlinePaintable {
                 inlineLayoutBox.countJustifiableChars(result);
             }
         }
+        result.setSpaceCount(result.getSpaceCount() - hanging.getSpaceCount());
+        result.setNonSpaceCount(result.getNonSpaceCount() - hanging.getNonSpaceCount());
 
         if (lastText != null && lastText.getParent().getStyle().isTextJustify()) {
-            if (lastText.endsWithSpace()) {
+            if (beforeHanging ? lastText.endsWithSpaceBeforeHanging() : lastText.endsWithSpace()) {
                 result.setSpaceCount(result.getSpaceCount() - 1);
             } else {
                 result.setNonSpaceCount(result.getNonSpaceCount() - 1);
@@ -548,14 +577,98 @@ public class LineBox extends Box implements InlinePaintable {
         return null;
     }
 
-    public void trimTrailingSpace(LayoutContext c) {
-        InlineText text = findTrailingText();
+    /**
+     * Finds the width of the spaces which hang at the end of the line, see {@link InlineText#hangingWidth()}. In
+     * {@code pre-wrap}, the spaces before a forced break, such as a new line or the end of the block, hang only where
+     * they do not fit (CSS Text 3, § 4.1.3). The spaces before those hang only where all of those do.
+     */
+    public void findHangingWidth(CssContext c, boolean forcedBreak) {
+        int unconditional = 0;
+        int conditional = 0;
+        boolean atConditional = forcedBreak;
+        CharCounts hangingChars = new CharCounts();
+        InlineText lastVisibleText = null;
+        for (InlineText text : trailingTexts(c)) {
+            if (!text.isOnlySpaces()) {
+                lastVisibleText = text;
+            }
+            int width = text.hangingWidth();
+            if (width == 0) {
+                continue; // a text without spaces which hang, such as a new line
+            }
+            if (text.getParent().getStyle().isTextJustify()) {
+                text.countHangingChars(hangingChars);
+            }
+            atConditional = atConditional && text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
+            if (atConditional) {
+                conditional += width;
+            } else {
+                unconditional += width;
+            }
+        }
+        _hangingWidth = unconditional;
+        _conditionalHangingWidth = conditional;
+        _hangingChars = hangingChars;
+        _lastVisibleText = lastVisibleText;
+    }
 
-        if (text != null) {
-            InlineLayoutBox iB = text.getParent();
-            IdentValue whitespace = iB.getStyle().getWhitespace();
-            if (whitespace == NORMAL || whitespace == IdentValue.NOWRAP || whitespace == IdentValue.PRE_LINE) {
-                text.trimTrailingSpace(c);
+    /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
+    private int hangingWidth(int available) {
+        int conditional = Math.min(_conditionalHangingWidth, Math.max(0, getContentWidth() - available));
+        return conditional == _conditionalHangingWidth ? conditional + _hangingWidth : conditional;
+    }
+
+    /**
+     * The texts at the end of the line, last first: the spaces at the end of the line may run across several of them.
+     * They end at the first text with more than spaces, which they hold, or at other content. Where {@code c} is not
+     * {@code null}, a border or padding ends them too: the spaces before it do not hang (CSS Text 3, § 4.1.3).
+     */
+    private List<InlineText> trailingTexts(@Nullable CssContext c) {
+        List<InlineText> texts = new ArrayList<>();
+        for (int offset = getChildCount() - 1; offset >= 0; offset--) {
+            if (!(getChild(offset) instanceof InlineLayoutBox box) || !addTrailingTexts(box, texts, c)) {
+                break;
+            }
+        }
+        return texts;
+    }
+
+    /** Adds the texts at the end of the box to {@code texts}, last first: {@code false} where they end in the box. */
+    private static boolean addTrailingTexts(InlineLayoutBox box, List<InlineText> texts, @Nullable CssContext c) {
+        if (c != null && box.isEndsHere() && (box.getBorder(c).right() > 0 || box.getPadding(c).right() > 0)) {
+            return false;
+        }
+        for (int offset = box.getInlineChildCount() - 1; offset >= 0; offset--) {
+            boolean goesOn = switch (box.getInlineChild(offset)) {
+                case InlineText text -> text.isEmpty() || texts.add(text) && text.isOnlySpaces();
+                case InlineLayoutBox child -> addTrailingTexts(child, texts, c);
+                default -> false;
+            };
+            if (!goesOn) {
+                return false;
+            }
+        }
+        return c == null || !box.isStartsHere() || box.getBorder(c).left() <= 0 && box.getPadding(c).left() <= 0;
+    }
+
+    /** The width for the content of the line, between the floats beside it. */
+    private int availableWidth() {
+        return getParent().getContentWidth() - getFloatDistances().leftFloatDistance()
+                - getFloatDistances().rightFloatDistance() - getContentStart();
+    }
+
+    /**
+     * Removes the collapsible spaces at the end of the line, also where they run across several texts. A border or
+     * padding does not keep them.
+     */
+    public void trimTrailingSpace(LayoutContext c) {
+        for (InlineText text : trailingTexts(null)) {
+            if (!collapsesSpaces(text.getParent().getStyle())) {
+                return;
+            }
+            text.trimTrailingSpace(c);
+            if (!text.isEmpty()) {
+                return;
             }
         }
     }

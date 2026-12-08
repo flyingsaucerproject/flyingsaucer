@@ -167,7 +167,8 @@ public final class InlineBoxing {
 
                 String master = iB.isDynamicFunction() ?
                         iB.getContentFunction().getLayoutReplacementText() : iB.getText();
-                LineBreakContext lbContext = new LineBreakContext(master, iB.getTextNode());
+                LineBreakContext lbContext = new LineBreakContext(master, iB.getTextNode(),
+                        boundaryBreaks.edgeAfterText(index));
                 // The rest of the word after a ::first-letter on the same line continues it
                 boolean afterFirstLetter = false;
 
@@ -242,6 +243,7 @@ public final class InlineBoxing {
                                         iB.getContentFunction(), iB.getFunction()));
                             }
                             inlineText.setTrimmedLeadingSpace(trimmedLeadingSpace);
+                            inlineText.setHangingWidth(lbContext.hangingWidth());
                             currentLine.setContainsDynamicFunction(inlineText.isDynamicFunction());
                             currentIB.addInlineChild(c, inlineText);
                             currentLine.setContainsContent(true);
@@ -268,12 +270,13 @@ public final class InlineBoxing {
                     boolean endsWithText = lbContext.isFinished() && !lbContext.isEndsOnNL();
                     if (lbContext.isNeedsNewLine() && !endsWithText) {
                         LineBox previousLine = currentLine;
+                        // The line is aligned when it is saved: it knows by then whether it ends at a new line
+                        if (lbContext.isEndsOnNL()) {
+                            previousLine.setEndsOnNL(true);
+                        }
                         currentLine = lines.breakLine(previousLine);
                         if (previousLine.isFirstLine() && hasFirstLinePEs) {
                             lbContext.setMaster(TextUtil.transformText(iB.getText(), iB.getStyle()));
-                        }
-                        if (lbContext.isEndsOnNL()) {
-                            previousLine.setEndsOnNL(true);
                         }
                         currentIB = addOpenInlineBoxes(
                                 c, currentLine, openInlineBoxes, maxAvailableWidth, iBMap);
@@ -370,7 +373,7 @@ public final class InlineBoxing {
         }
 
         currentLine.trimTrailingSpace(c);
-        lines.save(currentLine);
+        lines.save(currentLine, true);
         MarkerData unplacedMarker = lines.markerData();
         if (currentLine.isFirstLine() && currentLine.getHeight() == 0 && unplacedMarker != null) {
             c.setCurrentMarkerData(unplacedMarker);
@@ -832,10 +835,11 @@ public final class InlineBoxing {
             return markerData;
         }
 
-        /** Saves the line. */
-        private void save(LineBox line) {
+        /** Saves the line. It ends at a forced break where it ends at a new line or {@code endsBlock}. */
+        private void save(LineBox line, boolean endsBlock) {
             saveLine(line, c, box, minimumLineHeight, maxAvailableWidth, pendingFloats, hasFirstLinePEs,
-                    pendingInlineLayers, markerData, contentStart, isAlwaysBreak(c, box, breakAtLine, lineOffset));
+                    pendingInlineLayers, markerData, contentStart, isAlwaysBreak(c, box, breakAtLine, lineOffset),
+                    endsBlock || line.isEndsOnNL());
         }
 
         /**
@@ -844,7 +848,7 @@ public final class InlineBoxing {
          */
         private LineBox breakLine(LineBox line) {
             line.trimTrailingSpace(c);
-            save(line);
+            save(line, false);
             lineOffset++;
             markerData = null;
             contentStart = 0;
@@ -861,12 +865,14 @@ public final class InlineBoxing {
                                  BlockBox block, int minHeight,
                                  int maxAvailableWidth, List<FloatLayoutResult> pendingFloats,
                                  boolean hasFirstLinePCs, List<Layer> pendingInlineLayers,
-                                 @Nullable MarkerData markerData, int contentStart, boolean alwaysBreak) {
+                                 @Nullable MarkerData markerData, int contentStart, boolean alwaysBreak,
+                                 boolean forcedBreak) {
         current.setContentStart(contentStart);
         current.prunePendingInlineBoxes();
 
         int totalLineWidth = positionHorizontally(c, current, 0);
         current.setContentWidth(totalLineWidth);
+        current.findHangingWidth(c, forcedBreak);
 
         positionVertically(c, block, current, markerData);
 

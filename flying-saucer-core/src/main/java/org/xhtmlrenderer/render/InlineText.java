@@ -23,6 +23,7 @@ package org.xhtmlrenderer.render;
 import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Text;
+import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.extend.FSGlyphVector;
 import org.xhtmlrenderer.layout.FunctionData;
 import org.xhtmlrenderer.layout.LayoutContext;
@@ -31,6 +32,9 @@ import org.xhtmlrenderer.layout.WhitespaceStripper;
 import org.xhtmlrenderer.util.Uu;
 
 import java.awt.*;
+
+import static org.xhtmlrenderer.layout.TextUtil.collapsedEnd;
+import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
 
 /**
  * A lightweight object which contains a chunk of text from an inline element.
@@ -63,16 +67,47 @@ public class InlineText implements InlineChild {
 
     private boolean _trimmedLeadingSpace;
     private boolean _trimmedTrailingSpace;
+    private int _hangingWidth;
     private final Text _textNode;
 
     public void trimTrailingSpace(LayoutContext c) {
-        if (_end > _start && _hyphen.isEmpty() && _masterText.charAt(_end-1) == ' ') {
-            _end--;
+        // A trailing U+1680 is removed with the spaces where they collapse (CSS Text 3, § 4.1.2)
+        int end = _hyphen.isEmpty() ? collapsedEnd(_masterText, _start, _end) : _end;
+        if (end < _end) {
+            _end = end;
             setWidth(TextUtil.textWidth(c, getParent().getStyle(),
                     getParent().getStyle().getFSFont(c),
                     getSubstring()));
             setTrimmedTrailingSpace();
         }
+    }
+
+    /**
+     * The width of the space separators which hang at the end of the text where it ends the line (CSS Text 3, § 4.1.3):
+     * they do not count for the alignment of the line.
+     */
+    public int hangingWidth() {
+        return _hangingWidth;
+    }
+
+    public void setHangingWidth(int hangingWidth) {
+        _hangingWidth = hangingWidth;
+    }
+
+    /**
+     * The text holds only spaces which collapse or hang at the end of a line, or nothing. The spaces of a text in
+     * {@code pre} do neither: they stay on the line as its content.
+     */
+    @CheckReturnValue
+    public boolean isOnlySpaces() {
+        if (!_hyphen.isEmpty()) {
+            return false;
+        }
+        if (_start == _end) {
+            return true;
+        }
+        return getParent().getStyle().getWhitespace() != IdentValue.PRE
+                && hangingEnd(_masterText, _start, _end) == _start;
     }
 
     public boolean isEmpty() {
@@ -310,12 +345,21 @@ public class InlineText implements InlineChild {
     }
 
     public void countJustifiableChars(CharCounts counts) {
-        String s = getSubstring();
-        int len = s.length();
+        countChars(getSubstring(), counts);
+    }
+
+    /** Counts the spaces which hang at the end of the text (see {@link #hangingWidth()}) as {@link #countJustifiableChars} does. */
+    public void countHangingChars(CharCounts counts) {
+        if (_hangingWidth > 0) {
+            countChars(_masterText.substring(hangingEnd(_masterText, _start, _end), _end), counts);
+        }
+    }
+
+    private static void countChars(String s, CharCounts counts) {
         int spaces = 0;
         int other = 0;
 
-        for (int i = 0; i < len; i++) {
+        for (int i = 0; i < s.length(); i++) {
             if (isSpace(s.charAt(i))) {
                 spaces++;
             } else {
@@ -356,6 +400,15 @@ public class InlineText implements InlineChild {
     public boolean endsWithSpace() {
         String s = getSubstring();
         return !s.isEmpty() && isSpace(s.charAt(s.length() - 1));
+    }
+
+    /**
+     * Whether the last character before the spaces which hang at the end of the text is one that
+     * {@link #countJustifiableChars} counts as a space. False if there is none.
+     */
+    public boolean endsWithSpaceBeforeHanging() {
+        int end = _hangingWidth > 0 ? hangingEnd(_masterText, _start, _end) : _end;
+        return end > _start && isSpace(_masterText.charAt(end - 1));
     }
 
     private static float adjustment(char c, JustificationInfo info) {

@@ -34,6 +34,12 @@ import org.xhtmlrenderer.layout.WhitespaceStripper;
 import org.xhtmlrenderer.render.FSFont;
 
 import java.text.BreakIterator;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.xhtmlrenderer.layout.TextUtil.collapsedEnd;
+import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
+import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
  * A utility class that scans the text of a single inline box, looking for the
@@ -104,10 +110,14 @@ public class Breaker {
             context.setEnd(context.getLast());
             String text = context.getCalculatedSubstring();
             context.setWidth(TextUtil.textWidth(c, style, font, text));
-            // A space at the end of the line disappears or hangs (CSS Text 3, § 4.1.3): it counts only where text is glued after it
-            String visible = gluedWidthAfter == 0 ? stripTrailingSpaces(text) : text;
-            int width = visible.length() == text.length() ? context.getWidth() : TextUtil.textWidth(c, style, font, visible);
-            checkGluedWidthFits(context, width, avail, gluedWidthAfter);
+            // A space at the end of the line disappears or hangs (CSS Text 3, § 4.1.3): it counts only where text is glued
+            // after it. A right border or padding after it keeps a space separator from hanging (CSS Text 3, § 8.2).
+            Visible visible = gluedWidthAfter == 0
+                    ? visible(c, style, font, context.getMaster(), context.getStart(), List.of(new Part(context.getStart(), 0)),
+                            context.getEnd(), context.getWidth(), context.edgeAfterText())
+                    : new Visible(context.getWidth());
+            context.setHangingWidth(visible.hanging());
+            checkGluedWidthFits(context, visible.endWidth(), avail, gluedWidthAfter);
             return;
         }
 
@@ -122,6 +132,11 @@ public class Breaker {
                 context.setWidth(TextUtil.textWidth(c, style, font, master.substring(context.getStart(), eol)));
                 context.setNeedsNewLine(true);
                 context.setEndsOnNL(true);
+                if (whitespace != IdentValue.PRE && eol > context.getStart()) {
+                    // The spaces before the new line may hang: see LineBox.findHangingWidth
+                    context.setHangingWidth(visible(c, style, font, master, context.getStart(),
+                            List.of(new Part(context.getStart(), 0)), eol, context.getWidth(), false).hanging());
+                }
                 if (whitespace == IdentValue.PRE && eol > context.getStart()) {
                     // The text before the new line may not break: it moves whole to the next line if it does not fit
                     checkGluedWidthFits(context, context.getWidth(), avail + endEdges, 0);
@@ -137,6 +152,13 @@ public class Breaker {
                 if (width + gluedWidthAfter <= avail) {
                     context.setEnd(context.getLast());
                     context.setWidth(width);
+                    if (gluedWidthAfter == 0) {
+                        // The space separators at the end hang here too: they do not count for the alignment. Where the
+                        // line ends at a forced break, LineBox.findHangingWidth decides how much of them hangs.
+                        context.setHangingWidth(visible(c, style, font, master, context.getStart(),
+                                List.of(new Part(context.getStart(), 0)), context.getEnd(), width,
+                                context.edgeAfterText()).hanging());
+                    }
                     return;
                 }
             }
@@ -150,6 +172,8 @@ public class Breaker {
         }
 
         context.setEndsOnNL(false);
+        // The line does not end at the new line: the spaces before it are no longer at its end
+        context.setHangingWidth(0);
 
         boolean tryToBreakAnywhere = style.getWordBreak() == IdentValue.BREAK_ALL;
 
@@ -168,18 +192,62 @@ public class Breaker {
         }
     }
 
-    /** The text without the spaces, tabs and other space separators at its end, which hang at the end of a line. */
-    private static String stripTrailingSpaces(String text) {
-        int end = text.length();
-        while (end > 0 && isHangingSpace(text.charAt(end - 1))) {
-            end--;
+    /**
+     * The width of a line which ends at {@code end}, without the spaces at its end which do not count there. Where the
+     * spaces collapse, spaces, tabs and U+1680 disappear (CSS Text 3, § 4.1.2). Other spaces hang (§ 4.1.3), unless a
+     * border or padding follows them ({@code edgeAfter}, § 8.2).
+     * <p>
+     * The line is {@code width} wide with the spaces, and made of {@code parts}. The text without the spaces adds up
+     * the parts before it and the start of the part it ends in, as the line does. Each measured text rounds its width
+     * up, so the text measured whole, or its width less that of the spaces, may differ.
+     */
+    private static Visible visible(LayoutContext c, CalculatedStyle style, FSFont font, String master, int start,
+                                   List<Part> parts, int end, int width, boolean edgeAfter) {
+        boolean collapses = collapsesSpaces(style);
+        int collapsedEnd = collapses ? collapsedEnd(master, start, end) : end;
+        int visibleEnd = visibleEnd(master, start, end, collapses, edgeAfter);
+        if (visibleEnd == end) {
+            return new Visible(width);
         }
-        return text.substring(0, end);
+        int visibleWidth = partsWidthUpTo(c, style, font, master, parts, visibleEnd);
+        // The collapsible spaces are removed from the line, and its text measured again whole (InlineText.trimTrailingSpace)
+        int trimmedWidth = collapsedEnd == end ? width : TextUtil.textWidth(c, style, font, master.substring(start, collapsedEnd));
+        if (visibleEnd == collapsedEnd) {
+            // The line ends here only if its text measured again whole fits too
+            return new Visible(visibleWidth, 0, trimmedWidth);
+        }
+        // The hanging spaces are counted from that width: the line less them is then as wide as its text by its parts
+        return new Visible(visibleWidth, Math.max(0, trimmedWidth - visibleWidth), visibleWidth);
     }
 
-    /** A space which collapses or hangs at the end of a line: any space separator but U+00A0 (CSS Text 3, § 4.1.3). */
-    private static boolean isHangingSpace(char ch) {
-        return ch == '\t' || Character.getType(ch) == Character.SPACE_SEPARATOR && ch != '\u00A0';
+    /** The width of the line up to {@code end}: the parts before the one {@code end} is in, and the start of that one. */
+    private static int partsWidthUpTo(LayoutContext c, CalculatedStyle style, FSFont font, String master, List<Part> parts, int end) {
+        int i = parts.size() - 1;
+        while (i > 0 && parts.get(i).start() > end) {
+            i--;
+        }
+        Part part = parts.get(i);
+        return part.widthBefore() + TextUtil.textWidth(c, style, font, master.substring(part.start(), end));
+    }
+
+    /** A part of a line between two break points: where it starts, and the width of the parts before it. */
+    private record Part(int start, int widthBefore) {
+    }
+
+    /**
+     * The width of a line without the spaces at its end which do not count, the width of the space separators among
+     * them which hang (these stay on the line, but do not count for its alignment either), and the width of the line
+     * where it ends here: its text measured again whole where the spaces at its end are removed.
+     */
+    private record Visible(int width, int hanging, int trimmedWidth) {
+        private Visible(int width) {
+            this(width, 0, width);
+        }
+
+        /** The width which decides whether the line may end here. */
+        int endWidth() {
+            return Math.max(width, trimmedWidth);
+        }
     }
 
     public static BreakPointsProvider getBreakPointsProvider(String text, LayoutContext c, Element element, CalculatedStyle style) {
@@ -272,10 +340,17 @@ public class Breaker {
         BreakPoint lastBreakPoint = null;
         int right = -1;
         int rightWidth = 0;
+        // The spaces at the end of the line are measured where the line ends, or where the line would not fit with them
+        boolean rightMayHang = false;
+        int rightHanging = 0;
         int previousWidth = 0;
         int previousPosition = 0;
+        // The parts measured so far: a line has as many as it has break points, which the loop finds one by one
+        List<Part> parts = new ArrayList<>();
         while (bp != null && bp.position() != BreakIterator.DONE) {
-            String part = master.substring(start + previousPosition, start + bp.position());
+            int partStart = start + previousPosition;
+            parts.add(new Part(partStart, previousWidth));
+            String part = master.substring(partStart, start + bp.position());
             int partWidth = TextUtil.textWidth(c, style, f, part);
             // A hyphen is printed only where the line wraps, so neither the text after this break point nor a line
             // ending with the text is wider by it
@@ -283,10 +358,29 @@ public class Breaker {
             int widthWithHyphen = previousWidth + (printsHyphen ? TextUtil.textWidth(c, style, f, part + bp.hyphen()) : partWidth);
             previousWidth += partWidth;
             previousPosition = bp.position();
-            int glued = start + previousPosition == master.length() ? gluedWidthAfter : 0;
-            if (widthWithHyphen + glued > avail) break;
+            boolean atEnd = start + previousPosition == master.length();
+            int glued = atEnd ? gluedWidthAfter : 0;
+            // The spaces before the break disappear or hang where the line ends there. The line is no narrower without
+            // them, so they need no measuring where it fits with them.
+            boolean mayHang = glued == 0 && !printsHyphen;
+            boolean fitsWithSpaces = widthWithHyphen + glued <= avail;
+            if (!fitsWithSpaces) {
+                Visible visible = mayHang
+                        ? visible(c, style, f, master, start, parts, start + previousPosition, widthWithHyphen,
+                                atEnd && context.edgeAfterText())
+                        : new Visible(widthWithHyphen);
+                if (visible.width() + glued > avail) break;
+                if (visible.endWidth() + glued > avail) {
+                    // The line may not end here, but its text up to here fits: a later break point may still fit. The
+                    // first break point is never passed over: its text by its parts is its text measured whole.
+                    bp = iterator.next();
+                    continue;
+                }
+                rightHanging = visible.hanging();
+            }
             right = previousPosition;
             rightWidth = widthWithHyphen;
+            rightMayHang = mayHang && fitsWithSpaces;
             lastBreakPoint = bp;
             bp = iterator.next();
         }
@@ -294,10 +388,18 @@ public class Breaker {
         // Every break point fits: so does the line, if the text after the last one does
         boolean fits = false;
         int fitsWidth = 0;
+        int fitsHanging = 0;
         if (bp != null && bp.position() == BreakIterator.DONE) {
             String tail = master.substring(start + previousPosition);
             fitsWidth = previousWidth + (tail.isEmpty() ? 0 : TextUtil.textWidth(c, style, f, tail));
-            fits = fitsWidth + gluedWidthAfter <= avail;
+            if (!tail.isEmpty() || parts.isEmpty()) {
+                parts.add(new Part(start + previousPosition, previousWidth));
+            }
+            Visible visible = gluedWidthAfter == 0
+                    ? visible(c, style, f, master, start, parts, master.length(), fitsWidth, context.edgeAfterText())
+                    : new Visible(fitsWidth);
+            fits = visible.endWidth() + gluedWidthAfter <= avail;
+            fitsHanging = visible.hanging();
         }
 
         // add hyphen if needed
@@ -309,6 +411,7 @@ public class Breaker {
 
         if (fits) {
             context.setWidth(fitsWidth);
+            context.setHangingWidth(fitsHanging);
             context.setEnd(context.getMaster().length());
             //It fits!
             return;
@@ -316,6 +419,14 @@ public class Breaker {
 
         // No break point fits: the loop stopped at the first one, which ends the first word
         BreakPoint firstWordEnd = right < 0 && bp != null && bp.position() != BreakIterator.DONE ? bp : null;
+        if (right > 0) {
+            // wrap ends the line at the last break point which fits
+            if (rightMayHang) {
+                rightHanging = visible(c, style, f, master, start, parts, start + right, rightWidth,
+                        start + right == master.length() && context.edgeAfterText()).hanging();
+            }
+            context.setHangingWidth(rightHanging);
+        }
         wrap(c, context, avail, style, f, master, start, false, fullLineWidth, right, rightWidth, gluedWidthAfter, firstWordEnd);
     }
 
@@ -330,6 +441,9 @@ public class Breaker {
      * is measured whole only when it fits. The code points of the text are counted only as far as the prefixes reach,
      * as counting all the rest of a long text for each line would take time quadratic in its length.
      * <p>
+     * The spaces at the end of a prefix disappear or hang where the line ends after it (CSS Text 3, § 4.1.3), so they
+     * do not count for its fit, as for a line ended at a break point.
+     * <p>
      * A text which fits whole, but not with the text glued to it ({@code gluedWidthAfter}), is not broken: on a line
      * with something before it, it moves with that text to the next line.
      */
@@ -337,35 +451,42 @@ public class Breaker {
             String master, int start, int fullLineWidth, int gluedWidthAfter) {
         int fitting = 0;
         int fittingWidth = 0;
+        int fittingHanging = 0;
         int notFitting = -1;
         int probe = codePointsUpTo(master, start, 1);
         while (probe > fitting) {
-            int width = prefixWidth(c, style, f, master, start, probe);
-            if (width > avail) {
+            Prefix prefix = prefix(c, context, style, f, start, probe);
+            if (prefix.visible().endWidth() > avail) {
                 notFitting = probe;
                 break;
             }
             fitting = probe;
-            fittingWidth = width;
+            fittingWidth = prefix.width();
+            fittingHanging = prefix.visible().hanging();
             probe = codePointsUpTo(master, start, probe * 2);
         }
         boolean wholeFits = notFitting == -1;
-        if (wholeFits && (fittingWidth + gluedWidthAfter <= avail || avail >= fullLineWidth)) {
+        if (wholeFits && (gluedWidthAfter == 0 || fittingWidth + gluedWidthAfter <= avail || avail >= fullLineWidth)) {
             context.setWidth(fitting == 0 ? TextUtil.textWidth(c, style, f, master.substring(start)) : fittingWidth);
+            context.setHangingWidth(gluedWidthAfter == 0 ? fittingHanging : 0);
             context.setEnd(context.getMaster().length());
             return;
         }
         while (notFitting - fitting > 1) {
             int middle = (fitting + notFitting) >>> 1;
-            int width = prefixWidth(c, style, f, master, start, middle);
-            if (width <= avail) {
+            Prefix prefix = prefix(c, context, style, f, start, middle);
+            if (prefix.visible().endWidth() <= avail) {
                 fitting = middle;
-                fittingWidth = width;
+                fittingWidth = prefix.width();
+                fittingHanging = prefix.visible().hanging();
             } else {
                 notFitting = middle;
             }
         }
         int right = fitting == 0 || wholeFits ? -1 : master.offsetByCodePoints(start, fitting) - start;
+        if (right > 0) {
+            context.setHangingWidth(fittingHanging);
+        }
         BreakPoint firstCodePoint = new BreakPoint(master.offsetByCodePoints(start, 1) - start);
         wrap(c, context, avail, style, f, master, start, true, fullLineWidth, right, fittingWidth, gluedWidthAfter, firstCodePoint);
     }
@@ -380,8 +501,20 @@ public class Breaker {
         return Math.min(limit, text.codePointCount(start, end));
     }
 
-    private static int prefixWidth(LayoutContext c, CalculatedStyle style, FSFont f, String text, int start, int codePoints) {
-        return TextUtil.textWidth(c, style, f, text.substring(start, text.offsetByCodePoints(start, codePoints)));
+    /**
+     * The first {@code codePoints} of the text from {@code start} on, measured whole: {@code width} with the spaces at
+     * its end, and {@code visible} without those which do not count where the line ends after it, see {@link #visible}.
+     * Neither gets narrower with more code points, so the line may end after the longest prefix which fits.
+     */
+    private static Prefix prefix(LayoutContext c, LineBreakContext context, CalculatedStyle style, FSFont f, int start, int codePoints) {
+        String master = context.getMaster();
+        int end = master.offsetByCodePoints(start, codePoints);
+        int width = TextUtil.textWidth(c, style, f, master.substring(start, end));
+        return new Prefix(width, visible(c, style, f, master, start, List.of(new Part(start, 0)), end, width,
+                end == master.length() && context.edgeAfterText()));
+    }
+
+    private record Prefix(int width, Visible visible) {
     }
 
     /**

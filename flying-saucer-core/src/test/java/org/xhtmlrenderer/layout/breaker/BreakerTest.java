@@ -434,6 +434,93 @@ class BreakerTest {
         assertThat(context.isEndsOnNL()).isTrue();
     }
 
+    /**
+     * A last part made only of spaces leaves the text before it the sum of its parts, as everywhere else: the text
+     * measured whole would not fit.
+     */
+    @Test
+    void aLineEndingWithAPartMadeOnlyOfSpacesFitsByItsParts() {
+        when(sharedContext.getLineBreakingStrategy()).thenReturn((text, lang, s) -> breakPoints(
+                new BreakPoint(3), new BreakPoint(6), new BreakPoint(7)));
+
+        LineBreakContext context = new LineBreakContext("ab cd \u2003", null);
+        // "ab " + "cd" is 17 + 11, "ab cd" measured whole 29. The spaces after it hang: " " + "\u2003" add 6 + 5.
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(7);
+        assertThat(context.getWidth()).isEqualTo(17 + 17 + 5);
+        assertThat(context.hangingWidth()).isEqualTo(6 + 5);
+        assertThat(context.isNeedsNewLine()).isFalse();
+    }
+
+    /**
+     * Where spaces disappear after the hanging ones, the line measures its text again whole: the hanging spaces count
+     * from that width, so that the line less them is as wide as its text by its parts.
+     */
+    @Test
+    void theHangingSpacesCountFromTheTextMeasuredAgainWhole() {
+        when(sharedContext.getLineBreakingStrategy()).thenReturn((text, lang, s) -> breakPoints(
+                new BreakPoint(3), new BreakPoint(7)));
+
+        LineBreakContext context = new LineBreakContext("ab cd\u2003 ", null);
+        // The final space disappears, and "ab cd\u2003" measures 35 whole. Its text "ab " + "cd" is 17 + 11.
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(7);
+        assertThat(context.hangingWidth()).isEqualTo(35 - (17 + 11));
+        assertThat(context.isNeedsNewLine()).isFalse();
+    }
+
+    /**
+     * Where the spaces at the end of the line disappear, the line measures its text again whole: the line fits only if
+     * that width fits too.
+     */
+    @Test
+    void aLineWhoseSpacesDisappearFitsByItsTextMeasuredAgainWhole() {
+        LineBreakContext context = new LineBreakContext("ab cd ", null);
+        // "ab " + "cd" is 17 + 11, but "ab cd" measures 29 whole once the final space is removed
+        Breaker.breakText(c, context, 28, 28, style);
+
+        assertThat(context.getEnd()).isEqualTo(3);
+        assertThat(context.isNeedsNewLine()).isTrue();
+    }
+
+    /** The spaces before a new line which does not fit do not hang on the shorter line the text breaks into. */
+    @Test
+    void theSpacesBeforeANewLineWhichDoesNotFitDoNotHangOnAShorterLine() {
+        when(style.getWhitespace()).thenReturn(IdentValue.PRE_WRAP);
+        when(style.getWordBreak()).thenReturn(IdentValue.BREAK_ALL);
+
+        LineBreakContext context = new LineBreakContext("AAAA   \n", null);
+        // "AA" measures 11 and fits, "AAA" measures 17
+        Breaker.breakText(c, context, 12, 12, style);
+
+        assertThat(context.getEnd()).isEqualTo(2);
+        assertThat(context.hangingWidth()).isZero();
+    }
+
+    /**
+     * A line measures the spaces which hang or disappear at its end only at the break point it ends at: at each break
+     * point, that would measure the line again from its start, and take time quadratic in its length.
+     */
+    @Test
+    void aLineMeasuresItsTrailingSpacesOnlyWhereItEnds() {
+        String text = "w　 ".repeat(1_000);
+
+        LineBreakContext context = new LineBreakContext(text, null);
+        // "w　 " measures 17: the line wraps after about 176 of them
+        Breaker.breakText(c, context, 3_000, 3_000, style);
+
+        assertThat(context.isNeedsNewLine()).isTrue();
+        int breakPoints = context.getEnd() / 3;
+        List<String> measured = mockingDetails(textRenderer).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("getWidth"))
+                .map(invocation -> (String) invocation.getArgument(2))
+                .toList();
+        assertThat(measured).hasSizeLessThan(breakPoints + 10);
+        assertThat(measured.stream().mapToInt(String::length).sum()).isLessThan(4 * context.getEnd());
+    }
+
     private static int width(String text) {
         return Math.max(0, 6 * text.codePointCount(0, text.length()) - 1);
     }
