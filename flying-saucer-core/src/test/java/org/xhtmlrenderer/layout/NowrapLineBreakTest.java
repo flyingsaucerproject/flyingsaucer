@@ -9,6 +9,7 @@ import org.w3c.dom.Element;
 import org.xhtmlrenderer.render.Box;
 import org.xhtmlrenderer.render.InlineLayoutBox;
 import org.xhtmlrenderer.render.InlineText;
+import org.xhtmlrenderer.render.JustificationInfo;
 import org.xhtmlrenderer.render.LineBox;
 import org.xhtmlrenderer.resource.XMLResource;
 import org.xhtmlrenderer.simple.Graphics2DRenderer;
@@ -576,6 +577,20 @@ class NowrapLineBreakTest {
 
         assertThat(lines).extracting(NowrapLineBreakTest::text).containsExactly("xx yyyy ", "zz");
         assertThat(lines.get(0).getJustificationInfo()).isNotNull();
+    }
+
+    /** The spaces which hang at the end of a justified line get no share of its extra space (CSS Text 3, § 4.1.3). */
+    @Test
+    void theHangingSpacesOfAJustifiedLineGetNoShareOfItsExtraSpace() {
+        int textWidth = lineBoxes(layout("xx aaaa")).get(0).getContentWidth();
+
+        LineBox line = lineBoxes(layout("<div style='width: 70px; white-space: pre-wrap; text-align: justify'>"
+                + "xx aaaa   bbbb</div>")).get(0);
+
+        assertThat(text(line)).isEqualTo("xx aaaa   ");
+        JustificationInfo info = requireNonNull(line.getJustificationInfo());
+        // The visible text has one space and six other characters: the gaps after all of them but the last share it
+        assertThat(textWidth + info.spaceAdjust() + 5 * info.nonSpaceAdjust()).isCloseTo(70.0f, within(0.5f));
     }
 
     private static Box layout(String body) {

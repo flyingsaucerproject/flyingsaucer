@@ -345,12 +345,21 @@ public class InlineText implements InlineChild {
     }
 
     public void countJustifiableChars(CharCounts counts) {
-        String s = getSubstring();
-        int len = s.length();
+        countChars(getSubstring(), counts);
+    }
+
+    /** Counts the spaces which hang at the end of the text (see {@link #hangingWidth()}) as {@link #countJustifiableChars} does. */
+    public void countHangingChars(CharCounts counts) {
+        if (_hangingWidth > 0) {
+            countChars(_masterText.substring(hangingEnd(_masterText, _start, _end), _end), counts);
+        }
+    }
+
+    private static void countChars(String s, CharCounts counts) {
         int spaces = 0;
         int other = 0;
 
-        for (int i = 0; i < len; i++) {
+        for (int i = 0; i < s.length(); i++) {
             if (isSpace(s.charAt(i))) {
                 spaces++;
             } else {
@@ -391,6 +400,15 @@ public class InlineText implements InlineChild {
     public boolean endsWithSpace() {
         String s = getSubstring();
         return !s.isEmpty() && isSpace(s.charAt(s.length() - 1));
+    }
+
+    /**
+     * Whether the last character before the spaces which hang at the end of the text is one that
+     * {@link #countJustifiableChars} counts as a space. False if there is none.
+     */
+    public boolean endsWithSpaceBeforeHanging() {
+        int end = _hangingWidth > 0 ? hangingEnd(_masterText, _start, _end) : _end;
+        return end > _start && isSpace(_masterText.charAt(end - 1));
     }
 
     private static float adjustment(char c, JustificationInfo info) {

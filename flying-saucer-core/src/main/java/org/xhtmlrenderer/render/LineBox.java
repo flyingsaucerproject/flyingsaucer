@@ -102,6 +102,12 @@ public class LineBox extends Box implements InlinePaintable {
      */
     private int _conditionalHangingWidth;
 
+    /** The characters of the spaces which hang at the end of the line, as justification counts them. */
+    private CharCounts _hangingChars = new CharCounts();
+
+    /** The text whose last character before the hanging spaces ends the line, or {@code null} if no text does. */
+    private @Nullable InlineText _lastVisibleText;
+
     public LineBox(@Nullable Box parent, @Nullable CalculatedStyle style) {
         super(parent, style);
     }
@@ -252,7 +258,11 @@ public class LineBox extends Box implements InlinePaintable {
                 int toAdd = available - width;
 
                 InlineText lastText = lastText();
-                CharCounts gaps = countJustifiableGaps(lastText);
+                // The line ends with the last character which does not hang where all of its spaces hang
+                boolean allHang = hangingWidth(available) == _hangingWidth + _conditionalHangingWidth;
+                CharCounts gaps = allHang && _hangingWidth + _conditionalHangingWidth > 0
+                        ? countJustifiableGaps(_lastVisibleText, _hangingChars, true)
+                        : countJustifiableGaps(lastText, new CharCounts(), false);
 
                 // with a single character, or none, there is no gap to spread the space over
                 if (gaps.getNonSpaceCount() == 0 && gaps.getSpaceCount() == 0) {
@@ -340,9 +350,14 @@ public class LineBox extends Box implements InlinePaintable {
 
     /**
      * Counts the characters of this line that are followed by a gap to spread its extra space
-     * into: all the justifiable ones but the line's final character, held by {@code lastText}.
+     * into: all the justifiable ones but the line's final character, held by {@code lastText},
+     * and but the {@code hanging} characters after it, which do not count for the width of the
+     * line (CSS Text 3, § 4.1.3).
+     *
+     * @param beforeHanging the final character of the line is the last of {@code lastText}
+     *                      before the spaces which hang
      */
-    private CharCounts countJustifiableGaps(@Nullable InlineText lastText) {
+    private CharCounts countJustifiableGaps(@Nullable InlineText lastText, CharCounts hanging, boolean beforeHanging) {
         CharCounts result = new CharCounts();
 
         for (Box b : getChildren()) {
@@ -350,9 +365,11 @@ public class LineBox extends Box implements InlinePaintable {
                 inlineLayoutBox.countJustifiableChars(result);
             }
         }
+        result.setSpaceCount(result.getSpaceCount() - hanging.getSpaceCount());
+        result.setNonSpaceCount(result.getNonSpaceCount() - hanging.getNonSpaceCount());
 
         if (lastText != null && lastText.getParent().getStyle().isTextJustify()) {
-            if (lastText.endsWithSpace()) {
+            if (beforeHanging ? lastText.endsWithSpaceBeforeHanging() : lastText.endsWithSpace()) {
                 result.setSpaceCount(result.getSpaceCount() - 1);
             } else {
                 result.setNonSpaceCount(result.getNonSpaceCount() - 1);
@@ -569,10 +586,18 @@ public class LineBox extends Box implements InlinePaintable {
         int unconditional = 0;
         int conditional = 0;
         boolean atConditional = forcedBreak;
+        CharCounts hangingChars = new CharCounts();
+        InlineText lastVisibleText = null;
         for (InlineText text : trailingTexts(c)) {
+            if (!text.isOnlySpaces()) {
+                lastVisibleText = text;
+            }
             int width = text.hangingWidth();
             if (width == 0) {
                 continue; // a text without spaces which hang, such as a new line
+            }
+            if (text.getParent().getStyle().isTextJustify()) {
+                text.countHangingChars(hangingChars);
             }
             atConditional = atConditional && text.getParent().getStyle().getWhitespace() == IdentValue.PRE_WRAP;
             if (atConditional) {
@@ -583,6 +608,8 @@ public class LineBox extends Box implements InlinePaintable {
         }
         _hangingWidth = unconditional;
         _conditionalHangingWidth = conditional;
+        _hangingChars = hangingChars;
+        _lastVisibleText = lastVisibleText;
     }
 
     /** The width of the spaces which hang at the end of the line, where it has {@code available} for its content. */
