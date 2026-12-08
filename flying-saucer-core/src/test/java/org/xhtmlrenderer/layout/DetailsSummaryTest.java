@@ -64,6 +64,15 @@ class DetailsSummaryTest {
         assertThat(pixels(closedMarker)).isNotEqualTo(pixels(openMarker));
     }
 
+    @Test
+    void openAttributeWithEmptyValueShowsOpenMarker() throws Exception {
+        BufferedImage open = htmlAsImage(HTML.formatted(" open=\"open\""), 200);
+        BufferedImage emptyOpen = htmlAsImage(HTML.formatted(" open=\"\""), 200);
+
+        assertThat(countPixels(emptyOpen, RED.getRGB())).isPositive();
+        assertThat(pixels(emptyOpen.getSubimage(0, 0, 18, 20))).isEqualTo(pixels(open.getSubimage(0, 0, 18, 20)));
+    }
+
     private static int[] pixels(BufferedImage image) {
         return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
     }

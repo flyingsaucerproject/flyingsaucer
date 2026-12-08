@@ -14,6 +14,9 @@ import static java.awt.Color.RED;
 import static java.awt.image.BufferedImage.TYPE_INT_RGB;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.xhtmlrenderer.css.constants.CSSName.LIST_STYLE_TYPE;
+import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_CLOSED;
+import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_OPEN;
 
 /**
  * See <a href="https://github.com/flyingsaucerproject/flyingsaucer/issues/500">issue 500</a>
@@ -56,6 +59,17 @@ class DetailsToggleListenerTest {
         listener.onMouseUp(panel, summaryBox());
         assertThat(details.hasAttribute("open")).isFalse();
         assertThat(countRedPixels(render())).isZero();
+    }
+
+    @Test
+    void clickOnSummaryChangesDisclosureMarker() {
+        assertThat(summaryBox().getStyle().getIdent(LIST_STYLE_TYPE)).isEqualTo(DISCLOSURE_CLOSED);
+
+        listener.onMouseUp(panel, summaryBox());
+        assertThat(summaryBox().getStyle().getIdent(LIST_STYLE_TYPE)).isEqualTo(DISCLOSURE_OPEN);
+
+        listener.onMouseUp(panel, summaryBox());
+        assertThat(summaryBox().getStyle().getIdent(LIST_STYLE_TYPE)).isEqualTo(DISCLOSURE_CLOSED);
     }
 
     @Test
