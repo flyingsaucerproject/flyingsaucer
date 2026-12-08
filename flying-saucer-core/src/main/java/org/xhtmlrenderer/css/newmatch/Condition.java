@@ -19,6 +19,8 @@
  */
 package org.xhtmlrenderer.css.newmatch;
 
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.xhtmlrenderer.css.extend.AttributeResolver;
 import org.xhtmlrenderer.css.extend.TreeResolver;
@@ -193,8 +195,43 @@ abstract class Condition {
     }
 
     private static final class AttributeExistsCondition extends AttributeCompareCondition {
+        private final String _namespaceURI;
+        private final String _name;
+
         private AttributeExistsCondition(String namespaceURI, String name) {
             super(namespaceURI, name, null);
+            _namespaceURI = namespaceURI;
+            _name = name;
+        }
+
+        @Override
+        boolean matches(Node e, AttributeResolver attRes, TreeResolver treeRes) {
+            return super.matches(e, attRes, treeRes) || attRes != null && hasAttribute(e);
+        }
+
+        /**
+         * An attribute with an empty value (like {@code <details open="">}) exists too,
+         * though the attribute resolver returns the same empty string as for a missing attribute.
+         */
+        private boolean hasAttribute(Node e) {
+            if (!(e instanceof Element element)) {
+                return false;
+            }
+            if (_namespaceURI == TreeResolver.NO_NAMESPACE || _namespaceURI == null && element.getLocalName() == null) {
+                return element.hasAttribute(_name);
+            }
+            if (_namespaceURI != null) {
+                return element.hasAttributeNS(_namespaceURI, _name);
+            }
+            NamedNodeMap attributes = element.getAttributes();
+            for (int i = 0; i < attributes.getLength(); i++) {
+                Node attribute = attributes.item(i);
+                String localName = attribute.getLocalName() != null ? attribute.getLocalName() : attribute.getNodeName();
+                if (_name.equals(localName)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override

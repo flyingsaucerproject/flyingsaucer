@@ -5,6 +5,7 @@
   * NB! A forced page break after the last element (`page-break-after: always`) no longer adds an empty last page either, as in Chromium.
     To force a blank last page (e.g. for duplex printing), put an empty block with `page-break-before: always` at the end.
 * #797 fix: NPE in `target-counter()` with `-fs-page-sequence`; it now shows the same page number as `counter(page)` on the target's page / by verhasi (#798)
+* #500 fix: the disclosure marker of `<summary>` now follows expanding/collapsing of `<details>` in XHTMLPanel; `<details open="">` gets the "open" marker too
 
 ## 10.8.0 (22.11.2026) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/55?closed=1
 * #449 generate barcodes on the fly for `<img data-barcode="...">` (#789)
