@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.xhtmlrenderer.render.Box;
 import org.xhtmlrenderer.render.InlineLayoutBox;
 import org.xhtmlrenderer.render.InlineText;
@@ -18,6 +19,7 @@ import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
@@ -31,6 +33,9 @@ import static org.assertj.core.api.Assertions.within;
  * space decides if the line may break at it (CSS Text 3, § 5.5).
  */
 class NowrapLineBreakTest {
+    /** A text, an em space, and a pre-wrap space at the end of the block. */
+    private static final String EM_THEN_PRE_WRAP_SPACE =
+            "xx<span>&#x2003;</span><span id='pre' style='white-space: pre-wrap'> </span>";
 
     @ParameterizedTest
     @ValueSource(strings = {"nowrap", "pre"})
@@ -510,20 +515,25 @@ class NowrapLineBreakTest {
      */
     @Test
     void aHangingSpaceBeforePreWrapSpacesWhichAllHangHangsWhole() {
-        // "xx" ends at 19px, the em space at the edge at 29px, the pre-wrap space at 39px: it lies whole beyond the edge
-        String div = "<div style='width: 29px; text-align: right'>xx";
+        // The div ends where the pre-wrap space starts: the space lies whole beyond the edge
+        InlineLayoutBox pre = inlineBox(layout(EM_THEN_PRE_WRAP_SPACE), "pre");
+        String div = "<div style='width: " + pre.getAbsX() + "px; text-align: right'>";
 
-        LineBox line = lineBoxes(layout(div + "<span>&#x2003;</span><span style='white-space: pre-wrap'> </span></div>")).get(0);
+        LineBox line = lineBoxes(layout(div + EM_THEN_PRE_WRAP_SPACE + "</div>")).get(0);
 
-        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "</div>")).get(0).getX());
+        assertThat(line.getX()).isEqualTo(lineBoxes(layout(div + "xx</div>")).get(0).getX());
     }
 
     /** A space separator before pre-wrap spaces which overflow only in part does not hang: only their overflow does. */
     @Test
     void aHangingSpaceBeforePreWrapSpacesWhichOverflowInPartDoesNotHang() {
-        // The pre-wrap space from 29px to 39px overflows by 9px: these 9px hang, the em space does not
-        LineBox line = lineBoxes(layout("<div style='width: 30px; text-align: right'>xx"
-                + "<span>&#x2003;</span><span style='white-space: pre-wrap'> </span></div>")).get(0);
+        // The div ends in the middle of the pre-wrap space: half of the space hangs, the em space does not
+        InlineLayoutBox pre = inlineBox(layout(EM_THEN_PRE_WRAP_SPACE), "pre");
+        assertThat(pre.getInlineWidth()).isGreaterThan(1);
+        int width = pre.getAbsX() + pre.getInlineWidth() / 2;
+
+        LineBox line = lineBoxes(layout("<div style='width: " + width + "px; text-align: right'>"
+                + EM_THEN_PRE_WRAP_SPACE + "</div>")).get(0);
 
         assertThat(line.getX()).isZero();
     }
@@ -589,21 +599,26 @@ class NowrapLineBreakTest {
 
     /** The right edge of the first {@code span} box in the box tree, with its right padding. */
     private static int rightEdgeOfSpan(Box root) {
-        InlineLayoutBox span = requireNonNull(findSpan(root));
+        InlineLayoutBox span = requireNonNull(findInline(root, element -> "span".equals(element.getLocalName())));
         return span.getAbsX() + span.getInlineWidth();
     }
 
-    private static @Nullable InlineLayoutBox findSpan(Box box) {
-        if (box instanceof InlineLayoutBox inline && inline.getElement() != null && "span".equals(inline.getElement().getLocalName())) {
+    /** The inline box of the element with the {@code id} in the box tree. */
+    private static InlineLayoutBox inlineBox(Box root, String id) {
+        return requireNonNull(findInline(root, element -> id.equals(element.getAttribute("id"))));
+    }
+
+    private static @Nullable InlineLayoutBox findInline(Box box, Predicate<Element> matches) {
+        if (box instanceof InlineLayoutBox inline && inline.getElement() != null && matches.test(inline.getElement())) {
             return inline;
         }
         List<Object> children = Stream.concat(box.getChildren().stream(),
                 box instanceof InlineLayoutBox inline ? inline.getInlineChildren().stream() : Stream.empty()).toList();
         for (Object child : children) {
             if (child instanceof Box childBox) {
-                InlineLayoutBox span = findSpan(childBox);
-                if (span != null) {
-                    return span;
+                InlineLayoutBox found = findInline(childBox, matches);
+                if (found != null) {
+                    return found;
                 }
             }
         }
