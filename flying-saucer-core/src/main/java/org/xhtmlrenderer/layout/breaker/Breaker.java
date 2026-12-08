@@ -441,6 +441,9 @@ public class Breaker {
      * is measured whole only when it fits. The code points of the text are counted only as far as the prefixes reach,
      * as counting all the rest of a long text for each line would take time quadratic in its length.
      * <p>
+     * The spaces at the end of a prefix disappear or hang where the line ends after it (CSS Text 3, § 4.1.3), so they
+     * do not count for its fit, as for a line ended at a break point.
+     * <p>
      * A text which fits whole, but not with the text glued to it ({@code gluedWidthAfter}), is not broken: on a line
      * with something before it, it moves with that text to the next line.
      */
@@ -448,35 +451,42 @@ public class Breaker {
             String master, int start, int fullLineWidth, int gluedWidthAfter) {
         int fitting = 0;
         int fittingWidth = 0;
+        int fittingHanging = 0;
         int notFitting = -1;
         int probe = codePointsUpTo(master, start, 1);
         while (probe > fitting) {
-            int width = prefixWidth(c, style, f, master, start, probe);
-            if (width > avail) {
+            Prefix prefix = prefix(c, context, style, f, start, probe);
+            if (prefix.visible().endWidth() > avail) {
                 notFitting = probe;
                 break;
             }
             fitting = probe;
-            fittingWidth = width;
+            fittingWidth = prefix.width();
+            fittingHanging = prefix.visible().hanging();
             probe = codePointsUpTo(master, start, probe * 2);
         }
         boolean wholeFits = notFitting == -1;
-        if (wholeFits && (fittingWidth + gluedWidthAfter <= avail || avail >= fullLineWidth)) {
+        if (wholeFits && (gluedWidthAfter == 0 || fittingWidth + gluedWidthAfter <= avail || avail >= fullLineWidth)) {
             context.setWidth(fitting == 0 ? TextUtil.textWidth(c, style, f, master.substring(start)) : fittingWidth);
+            context.setHangingWidth(gluedWidthAfter == 0 ? fittingHanging : 0);
             context.setEnd(context.getMaster().length());
             return;
         }
         while (notFitting - fitting > 1) {
             int middle = (fitting + notFitting) >>> 1;
-            int width = prefixWidth(c, style, f, master, start, middle);
-            if (width <= avail) {
+            Prefix prefix = prefix(c, context, style, f, start, middle);
+            if (prefix.visible().endWidth() <= avail) {
                 fitting = middle;
-                fittingWidth = width;
+                fittingWidth = prefix.width();
+                fittingHanging = prefix.visible().hanging();
             } else {
                 notFitting = middle;
             }
         }
         int right = fitting == 0 || wholeFits ? -1 : master.offsetByCodePoints(start, fitting) - start;
+        if (right > 0) {
+            context.setHangingWidth(fittingHanging);
+        }
         BreakPoint firstCodePoint = new BreakPoint(master.offsetByCodePoints(start, 1) - start);
         wrap(c, context, avail, style, f, master, start, true, fullLineWidth, right, fittingWidth, gluedWidthAfter, firstCodePoint);
     }
@@ -491,8 +501,20 @@ public class Breaker {
         return Math.min(limit, text.codePointCount(start, end));
     }
 
-    private static int prefixWidth(LayoutContext c, CalculatedStyle style, FSFont f, String text, int start, int codePoints) {
-        return TextUtil.textWidth(c, style, f, text.substring(start, text.offsetByCodePoints(start, codePoints)));
+    /**
+     * The first {@code codePoints} of the text from {@code start} on, measured whole: {@code width} with the spaces at
+     * its end, and {@code visible} without those which do not count where the line ends after it, see {@link #visible}.
+     * Neither gets narrower with more code points, so the line may end after the longest prefix which fits.
+     */
+    private static Prefix prefix(LayoutContext c, LineBreakContext context, CalculatedStyle style, FSFont f, int start, int codePoints) {
+        String master = context.getMaster();
+        int end = master.offsetByCodePoints(start, codePoints);
+        int width = TextUtil.textWidth(c, style, f, master.substring(start, end));
+        return new Prefix(width, visible(c, style, f, master, start, List.of(new Part(start, 0)), end, width,
+                end == master.length() && context.edgeAfterText()));
+    }
+
+    private record Prefix(int width, Visible visible) {
     }
 
     /**

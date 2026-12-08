@@ -593,6 +593,18 @@ class NowrapLineBreakTest {
         assertThat(textWidth + info.spaceAdjust() + 5 * info.nonSpaceAdjust()).isCloseTo(70.0f, within(0.5f));
     }
 
+    /** A space separator hangs at the end of a line which may break between any two letters too. */
+    @Test
+    void aSpaceHangsWhereTheLineMayBreakBetweenAnyTwoLetters() {
+        int width = lineBoxes(layout("xxxx")).get(0).getContentWidth();
+
+        List<LineBox> lines = lineBoxes(layout("<div style='width: " + width + "px; text-align: right; word-break: break-all'>"
+                + "xxxx&#x2003;</div>"));
+
+        assertThat(lines).extracting(NowrapLineBreakTest::text).containsExactly("xxxx\u2003");
+        assertThat(lines.get(0).getX()).isZero();
+    }
+
     private static Box layout(String body) {
         return layout("", body);
     }
