@@ -78,7 +78,9 @@ public class NoNamespaceHandler implements NamespaceHandler {
                 int l = attrs.getLength();
                 for (int i = 0; i < l; i++) {
                     Attr attr = (Attr)attrs.item(i);
-                    if (attrName.equals(attr.getLocalName())) {
+                    // an attribute added by DOM Level 1 method "setAttribute" has no local name
+                    String localName = attr.getLocalName() != null ? attr.getLocalName() : attr.getName();
+                    if (attrName.equals(localName)) {
                         return attr.getValue();
                     }
                 }
