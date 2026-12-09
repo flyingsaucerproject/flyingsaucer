@@ -141,7 +141,7 @@ public class PrinterRenderer implements UserInterface {
             }
 
             Layer root = rootBox.getLayer();
-            root.trimEmptyPages(root.getContentBottom(layout));
+            root.completePages(layout);
             root.assignPagePaintingPositions(layout, PAGED_MODE_PRINT);
 
             // RENDER

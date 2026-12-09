@@ -309,7 +309,7 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
             Dimension intrinsic_size = root.getLayer().getPaintingDimension(c);
 
             if (c.isPrint()) {
-                root.getLayer().trimEmptyPages(root.getLayer().getContentBottom(c));
+                root.getLayer().completePages(c);
                 root.getLayer().layoutPages(c);
             }
 
