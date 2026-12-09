@@ -1,10 +1,13 @@
 package org.xhtmlrenderer.pdf;
 
+import com.codeborne.pdftest.PDF;
 import org.junit.jupiter.api.Test;
+import org.xhtmlrenderer.layout.Layer;
+import org.xhtmlrenderer.newtable.TableBox;
 
 import java.io.ByteArrayOutputStream;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static com.codeborne.pdftest.assertj.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
@@ -17,7 +20,7 @@ class AbsolutePositionedTableTest {
         <div>
           <table border="1" style="position: absolute; border-collapse: collapse;">
             <tr>
-              <td />
+              <td>absolute table text</td>
             </tr>
           </table>
         </div>
@@ -32,6 +35,17 @@ class AbsolutePositionedTableTest {
     }
 
     @Test
+    void absolutelyPositionedTableIsPushedBelowThePageTop() {
+        ITextRenderer renderer = new ITextRenderer();
+        renderer.setDocumentFromString(HTML);
+        renderer.layout();
+
+        TableBox table = findTable(renderer.getRootBox().getLayer());
+        org.assertj.core.api.Assertions.assertThat(table).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(table.getAbsY()).isGreaterThan(0);
+    }
+
+    @Test
     void absolutelyPositionedTableWithCollapsedBordersCanBeRenderedToPdf() {
         ITextRenderer renderer = new ITextRenderer();
         renderer.setDocumentFromString(HTML);
@@ -40,6 +54,19 @@ class AbsolutePositionedTableTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         renderer.createPDF(out);
 
-        assertThat(out.toByteArray()).isNotEmpty();
+        assertThat(new PDF(out.toByteArray())).containsText("absolute table text");
+    }
+
+    private static TableBox findTable(Layer layer) {
+        if (layer.getMaster() instanceof TableBox table) {
+            return table;
+        }
+        for (Layer child : layer.getChildren()) {
+            TableBox table = findTable(child);
+            if (table != null) {
+                return table;
+            }
+        }
+        return null;
     }
 }
