@@ -6,6 +6,7 @@ import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.newtable.TableBox;
 
 import java.io.ByteArrayOutputStream;
+import java.util.Optional;
 
 import static com.codeborne.pdftest.assertj.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -40,9 +41,9 @@ class AbsolutePositionedTableTest {
         renderer.setDocumentFromString(HTML);
         renderer.layout();
 
-        TableBox table = findTable(renderer.getRootBox().getLayer());
-        org.assertj.core.api.Assertions.assertThat(table).isNotNull();
-        org.assertj.core.api.Assertions.assertThat(table.getAbsY()).isGreaterThan(0);
+        TableBox table = findTable(renderer.getRootBox().getLayer()).orElseThrow();
+        assertThat(table).isNotNull();
+        assertThat(table.getAbsY()).isGreaterThan(0);
     }
 
     @Test
@@ -57,16 +58,16 @@ class AbsolutePositionedTableTest {
         assertThat(new PDF(out.toByteArray())).containsText("absolute table text");
     }
 
-    private static TableBox findTable(Layer layer) {
+    private static Optional<TableBox> findTable(Layer layer) {
         if (layer.getMaster() instanceof TableBox table) {
-            return table;
+            return Optional.of(table);
         }
         for (Layer child : layer.getChildren()) {
-            TableBox table = findTable(child);
-            if (table != null) {
+            Optional<TableBox> table = findTable(child);
+            if (table.isPresent()) {
                 return table;
             }
         }
-        return null;
+        return Optional.empty();
     }
 }
