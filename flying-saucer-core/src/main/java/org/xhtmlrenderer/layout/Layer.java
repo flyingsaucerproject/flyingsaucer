@@ -1033,6 +1033,17 @@ public final class Layer {
         }
     }
 
+    /**
+     * Adds the pages the content of the layer reaches, then trims the empty ones after it. Pages are created while the
+     * content is laid out, but the root applies its own height or min-height only after its children: it adds no page
+     * by itself.
+     */
+    public void completePages(CssContext c) {
+        int contentBottom = getContentBottom(c);
+        getPage(c, contentBottom - 1);
+        trimEmptyPages(contentBottom);
+    }
+
     public void trimEmptyPages(int maxYHeight) {
         // Empty pages may result when a "keep together" constraint
         // cannot be satisfied and is dropped
