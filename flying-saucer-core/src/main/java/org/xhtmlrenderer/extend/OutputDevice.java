@@ -61,7 +61,14 @@ public interface OutputDevice<T extends FSImage, FontType extends FSFont> {
     void drawDebugOutline(RenderingContext c, Box box, FSColor color);
 
     void setFont(FontType font);
-    void setFontSpecification(FontSpecification fs);
+
+    default void setFontSpecification(@Nullable FontSpecification fs) {
+    }
+
+    @Nullable
+    default FontSpecification getFontSpecification() {
+        return null;
+    }
 
     void setColor(FSColor color);
     void setOpacity(float opacity);

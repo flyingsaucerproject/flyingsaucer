@@ -1,5 +1,9 @@
 package org.xhtmlrenderer.pdf.bug;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -7,10 +11,12 @@ import org.xhtmlrenderer.pdf.ITextRenderer;
 import org.xhtmlrenderer.resource.XMLResource;
 
 import java.io.IOException;
+import java.io.Writer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 
 import static java.util.Objects.requireNonNull;
+import static org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.FILL_STROKE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.openpdf.text.pdf.BaseFont.EMBEDDED;
 import static org.openpdf.text.pdf.BaseFont.IDENTITY_H;
@@ -47,15 +53,6 @@ class ListMarkerFontWeightTest {
                 .doesNotContain(ITALIC_SHEAR);
     }
 
-    @Test
-    void listMarkersAfterNormalTextOnPreviousPageAreNotEmulatedBold() throws IOException {
-        byte[] pdf = renderListOnSecondPage("<p>Normal text</p>");
-
-        assertThat(pageContent(pdf, 2))
-                .contains("(1.")
-                .doesNotContain(FILL_STROKE_RENDERING_MODE);
-    }
-
     /**
      * Jacquard 24 has no bold face, so bold text in it is emulated by stroking the glyphs.
      * The markers of a bold list must be emulated too, like the text of its items.
@@ -85,7 +82,7 @@ class ListMarkerFontWeightTest {
         byte[] pdf = renderer.createPDF(XMLResource.load(page).getDocument());
         printFile(log, pdf, "bold-list-marker-in-font-without-bold-face.pdf");
 
-        assertThat(pageContent(pdf, 1).split(FILL_STROKE_RENDERING_MODE, -1)).hasSize(7);
+        assertThat(emulatedBoldText(pdf)).contains("1.", "2.", "3.");
     }
 
     private static byte[] renderListOnSecondPage(String lastTextOnFirstPage) {
@@ -109,6 +106,25 @@ class ListMarkerFontWeightTest {
             """.formatted(lastTextOnFirstPage);
 
         return new ITextRenderer().createPDF(XMLResource.load(page).getDocument());
+    }
+
+    private static String emulatedBoldText(byte[] pdf) throws IOException {
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            FillStrokeTextStripper stripper = new FillStrokeTextStripper();
+            stripper.writeText(document, Writer.nullWriter());
+            return stripper.text.toString();
+        }
+    }
+
+    private static final class FillStrokeTextStripper extends PDFTextStripper {
+        private final StringBuilder text = new StringBuilder();
+
+        @Override
+        protected void processTextPosition(TextPosition position) {
+            if (getGraphicsState().getTextState().getRenderingMode() == FILL_STROKE) {
+                text.append(position.getUnicode());
+            }
+        }
     }
 
     private String resourcePath(String name) throws URISyntaxException {

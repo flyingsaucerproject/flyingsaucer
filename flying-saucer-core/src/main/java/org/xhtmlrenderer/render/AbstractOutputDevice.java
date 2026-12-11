@@ -470,6 +470,8 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
      *
      * @return current FontSpecification.
      */
+    @Nullable
+    @Override
     public FontSpecification getFontSpecification() {
         return _fontSpec;
     }
@@ -480,7 +482,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
      * @param fs current FontSpecification.
      */
     @Override
-    public void setFontSpecification(FontSpecification fs) {
+    public void setFontSpecification(@Nullable FontSpecification fs) {
         _fontSpec = fs;
     }
 }

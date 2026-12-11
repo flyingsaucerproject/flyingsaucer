@@ -10,9 +10,10 @@ import org.slf4j.Logger;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.StreamSupport;
+
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 
 public class TestUtils {
     @CanIgnoreReturnValue
@@ -31,7 +32,7 @@ public class TestUtils {
 
     public static String pageContent(byte[] pdf, int pageNumber) throws IOException {
         try (PdfReader reader = new PdfReader(pdf)) {
-            return new String(reader.getPageContent(pageNumber), StandardCharsets.ISO_8859_1);
+            return new String(reader.getPageContent(pageNumber), ISO_8859_1);
         }
     }
 
