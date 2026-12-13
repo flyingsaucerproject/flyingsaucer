@@ -584,13 +584,16 @@ class NowrapLineBreakTest {
     void theHangingSpacesOfAJustifiedLineGetNoShareOfItsExtraSpace() {
         int textWidth = lineBoxes(layout("xx aaaa")).get(0).getContentWidth();
 
-        LineBox line = lineBoxes(layout("<div style='width: 70px; white-space: pre-wrap; text-align: justify'>"
+        // The box is a bit wider than the text, whatever the width of the platform's monospace font
+        int width = textWidth + 6;
+
+        LineBox line = lineBoxes(layout("<div style='width: " + width + "px; white-space: pre-wrap; text-align: justify'>"
                 + "xx aaaa   bbbb</div>")).get(0);
 
         assertThat(text(line)).isEqualTo("xx aaaa   ");
         JustificationInfo info = requireNonNull(line.getJustificationInfo());
         // The visible text has one space and six other characters: the gaps after all of them but the last share it
-        assertThat(textWidth + info.spaceAdjust() + 5 * info.nonSpaceAdjust()).isCloseTo(70.0f, within(0.5f));
+        assertThat(textWidth + info.spaceAdjust() + 5 * info.nonSpaceAdjust()).isCloseTo((float) width, within(0.5f));
     }
 
     /** A space separator hangs at the end of a line which may break between any two letters too. */
