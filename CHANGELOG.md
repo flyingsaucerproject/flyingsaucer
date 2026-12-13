@@ -6,7 +6,12 @@
     To force a blank last page (e.g. for duplex printing), put an empty block with `page-break-before: always` at the end.
 * #797 fix: NPE in `target-counter()` with `-fs-page-sequence`; it now shows the same page number as `counter(page)` on the target's page / by verhasi (#798)
 * #500 fix: the disclosure marker of `<summary>` now follows expanding/collapsing of `<details>` in XHTMLPanel; `<details open="">` gets the "open" marker too
-* #802 fix: a height or min-height of the root adds the pages it reaches
+* #802 fix: a height or min-height of the root adds the pages it reaches (#813) / by Beehtrix
+* #790 fix: count a space separator before a right padding in the `nowrap` fit / by Sergey Grigoriev (#792)
+* #800 fix: draw list markers with their own font weight and style, no emulated bold/italic after a page ending with bold/italic text / by Christian Tverås (#801)
+* fix: keep borders and background of rowspan cells in a repeated `thead` / by datb-com (#803)
+* #804 fix: `NoSuchElementException` in PDF layout of an absolutely positioned table with collapsed borders at the top of a page / by Beehtrix (#806)
+* Bump OpenPDF from 3.0.5 to 3.0.7
 
 ## 10.8.0 (22.11.2026) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/55?closed=1
 * #449 generate barcodes on the fly for `<img data-barcode="...">` (#789)
