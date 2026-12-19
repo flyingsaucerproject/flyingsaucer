@@ -39,6 +39,124 @@ class InlineBoxEndLineBreakTest {
     private static final String GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=";
 
     @ParameterizedTest
+    @ValueSource(strings = {"normal", "nowrap"})
+    void aSpaceStillHangsBeforeAMarginOnlyEmptyBox(String whitespace) {
+        String css = "div { text-align: right }";
+        String text = "<span style='white-space: " + whitespace + "'>xx yyyy&#x2003;</span>";
+        LineBox plain = lineBoxes(layout(css, 300, text)).getFirst();
+        LineBox margin = lineBoxes(layout(css, 300, text + "<i style='margin-left: 40px'></i>")).getFirst();
+
+        assertThat(margin.getX()).isEqualTo(plain.getX() - 40);
+    }
+
+    @Test
+    void aSpaceInPreStaysVisibleBeforeAMarginOnlyEmptyBox() {
+        String content = "xx <span style='white-space: pre'>yyyy </span><i style='margin-left: 40px'></i>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy ");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy ");
+    }
+
+    @Test
+    void aSpaceBeforeAnEmptyBoxCanStillCollapse() {
+        String content = "xx yyyy <i style='padding-left: 40px'></i>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"padding-left: 40px", "padding-right: 40px", "border-left: 40px solid",
+            "margin-left: 15px; padding-right: 25px"})
+    void anEmptyBoxCountsInTheFitOfTheWordBeforeIt(String edge) {
+        String content = "xx yyyy<i style='" + edge + "'></i>";
+        int width = lineBoxes(layout(500, "xx yyyy")).getFirst().getWidth() + 40;
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        List<LineBox> lines = lineBoxes(layout(width - 1, content));
+        assertThat(texts(lines)).containsExactly("xx", "yyyy");
+        assertThat(lines.get(1).getWidth()).isEqualTo(lineBoxes(layout(500, "yyyy")).getFirst().getWidth() + 40);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"40px", "-10px"})
+    void aLeftEdgeDoesNotAffectTheLineAfterAnInlineBlock(String margin) {
+        String content = "<span style='margin-left: " + margin + "'><b></b>" +
+                "<i style='display: inline-block; width: 5px'></i></span>" +
+                "<span style='white-space: pre'>&#10;</span><span>aaa aaa</span>";
+        int width = lineBoxes(layout(500, "aaa aaa")).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("", "aaa aaa");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("", "aaa", "aaa");
+    }
+
+    @Test
+    void aParentMarginIsNotCountedAgainWhenItsChildWraps() {
+        String child = "<b style='padding-left: 11px'>x<i style='display: inline-block; width: 5px'></i> y</b>";
+        String content = "aa <span style='margin-left: 14px'>" + child + "</span>";
+        int width = lineBoxes(layout(500, child)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("aa", "x y");
+    }
+
+    @Test
+    void aFirstLetterCountsItsOwnEdgesAndTheEnclosingMargin() {
+        String css = "div:first-letter { padding-left: 4px; padding-right: 3px }";
+        String content = "<span style='margin-left: -12px'>a</span> aa bb";
+        int width = lineBoxes(layout(css, 500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(css, width, content)))).containsExactly("a aa bb");
+        assertThat(texts(lineBoxes(layout(css, width - 1, content)))).containsExactly("a aa", "bb");
+    }
+
+    @Test
+    void aWrapperCountsEvenWhenTheEmptyChildHasNoEdges() {
+        String content = "xx yyyy<span style='padding-right: 10px'><i></i></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-10px", "10px"})
+    void aBlockInsideAnInlineCountsItsLeftEdgeOnce(String margin) {
+        String start = "xx yyyy<span style='margin-left: " + margin + "'><b>" +
+                "<i style='display: inline-block; width: 5px'></i> q</b>";
+        for (String end : List.of("<i style='padding-left: 10px'></i>", "<i style='padding-right: 10px'><em></em></i>")) {
+            String content = start + end + "</span>";
+            int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+            assertThat(lineBoxes(layout(width, content))).hasSize(1);
+            assertThat(lineBoxes(layout(width - 1, content))).hasSize(2);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"margin-left: -10px", "margin-right: -10px", "padding-left: 10px", "padding-right: 10px"})
+    void aWrapperCountsOnceAroundEmptyChildren(String edge) {
+        String content = "xx yyyy<span style='" + edge + "'>" +
+                "<i style='padding-left: 20px'></i><i style='padding-right: 20px'></i></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "xx yyyy<span style='margin-left: -10px'><i style='padding-left: 40px'></i>q</span>",
+            "xx yyyy<span style='margin-right: -10px'>q<i style='padding-left: 40px'></i></span>",
+            "xx <span style='padding-right: 10px'>yyyyq<i style='padding-left: 40px'></i></span>"
+    })
+    void aWrapperCountsOnceWhenTextTouchesTheEmptyChild(String content) {
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyyq");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"padding-right: 10px", "margin-right: 10px", "border-right: 10px solid red"})
     void theEndOfABoxStaysOnTheLineOfItsOverflowingText(String edge) {
         String span = "<span style='" + edge + "'>aaaaaaa</span>";
