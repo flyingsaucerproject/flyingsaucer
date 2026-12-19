@@ -50,6 +50,15 @@ class InlineBoxEndLineBreakTest {
     }
 
     @Test
+    void aSpaceInPreStaysVisibleBeforeAMarginOnlyEmptyBox() {
+        String content = "xx <span style='white-space: pre'>yyyy </span><i style='margin-left: 40px'></i>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy ");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy ");
+    }
+
+    @Test
     void aSpaceBeforeAnEmptyBoxCanStillCollapse() {
         String content = "xx yyyy <i style='padding-left: 40px'></i>";
         int width = lineBoxes(layout(500, content)).getFirst().getWidth();

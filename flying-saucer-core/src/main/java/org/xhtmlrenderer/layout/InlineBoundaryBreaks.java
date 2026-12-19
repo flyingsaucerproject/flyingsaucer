@@ -105,8 +105,11 @@ final class InlineBoundaryBreaks {
         }
         String text = text(box);
         int end = text.length();
-        return end > 0 && text.charAt(end - 1) != WhitespaceStripper.EOLC
-                && visibleEnd(text, end - 1, end, collapsesSpaces(box.getStyle()), edgeAfterText(index)) == end;
+        if (end == 0 || text.charAt(end - 1) == WhitespaceStripper.EOLC) {
+            return false;
+        }
+        return box.getStyle().getWhitespace() == IdentValue.PRE
+                || visibleEnd(text, end - 1, end, collapsesSpaces(box.getStyle()), edgeAfterText(index)) == end;
     }
 
     /**
