@@ -21,7 +21,6 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
 import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
-import static org.xhtmlrenderer.layout.TextUtil.isCollapsibleSpace;
 import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
@@ -75,7 +74,7 @@ final class InlineBoundaryBreaks {
     @CheckReturnValue
     int gluedWidthAfter(int index) {
         int width = 0;
-        Styleable previous = content.get(index);
+        int previous = index;
         for (int i = index + 1; i < content.size(); i++) {
             Styleable child = content.get(i);
             if (isTransparent(child)) {
@@ -94,22 +93,20 @@ final class InlineBoundaryBreaks {
             if (!lead.whole()) {
                 break;
             }
-            previous = child;
+            previous = i;
         }
         return width;
     }
 
-    /** A trailing collapsible space can disappear at the break before an empty box. */
-    private static boolean endsInWord(Styleable previous) {
-        if (!(previous instanceof InlineBox box)) {
+    /** An empty box after a space that collapses or hangs does not continue the word. */
+    private boolean endsInWord(int index) {
+        if (!(content.get(index) instanceof InlineBox box)) {
             return false;
         }
         String text = text(box);
-        if (text.isEmpty()) {
-            return false;
-        }
-        char last = text.charAt(text.length() - 1);
-        return last != WhitespaceStripper.EOLC && !(collapsesSpaces(box.getStyle()) && isCollapsibleSpace(last));
+        int end = text.length();
+        return end > 0 && text.charAt(end - 1) != WhitespaceStripper.EOLC
+                && visibleEnd(text, end - 1, end, collapsesSpaces(box.getStyle()), edgeAfterText(index)) == end;
     }
 
     /**

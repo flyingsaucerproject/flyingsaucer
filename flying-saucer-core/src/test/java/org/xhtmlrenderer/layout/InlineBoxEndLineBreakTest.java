@@ -38,6 +38,17 @@ class InlineBoxEndLineBreakTest {
     /** A white GIF of 1 x 1 pixels. */
     private static final String GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=";
 
+    @ParameterizedTest
+    @ValueSource(strings = {"normal", "nowrap"})
+    void aSpaceStillHangsBeforeAMarginOnlyEmptyBox(String whitespace) {
+        String css = "div { text-align: right }";
+        String text = "<span style='white-space: " + whitespace + "'>xx yyyy&#x2003;</span>";
+        LineBox plain = lineBoxes(layout(css, 300, text)).getFirst();
+        LineBox margin = lineBoxes(layout(css, 300, text + "<i style='margin-left: 40px'></i>")).getFirst();
+
+        assertThat(margin.getX()).isEqualTo(plain.getX() - 40);
+    }
+
     @Test
     void aSpaceBeforeAnEmptyBoxCanStillCollapse() {
         String content = "xx yyyy <i style='padding-left: 40px'></i>";
