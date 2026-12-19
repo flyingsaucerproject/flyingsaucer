@@ -38,6 +38,27 @@ class InlineBoxEndLineBreakTest {
     /** A white GIF of 1 x 1 pixels. */
     private static final String GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=";
 
+    @Test
+    void aSpaceBeforeAnEmptyBoxCanStillCollapse() {
+        String content = "xx yyyy <i style='padding-left: 40px'></i>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"padding-left: 40px", "padding-right: 40px", "border-left: 40px solid",
+            "margin-left: 15px; padding-right: 25px"})
+    void anEmptyBoxCountsInTheFitOfTheWordBeforeIt(String edge) {
+        String content = "xx yyyy<i style='" + edge + "'></i>";
+        int width = lineBoxes(layout(500, "xx yyyy")).getFirst().getWidth() + 40;
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        List<LineBox> lines = lineBoxes(layout(width - 1, content));
+        assertThat(texts(lines)).containsExactly("xx", "yyyy");
+        assertThat(lines.get(1).getWidth()).isEqualTo(lineBoxes(layout(500, "yyyy")).getFirst().getWidth() + 40);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"padding-right: 10px", "margin-right: 10px", "border-right: 10px solid red"})
     void theEndOfABoxStaysOnTheLineOfItsOverflowingText(String edge) {

@@ -21,6 +21,7 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 import static org.xhtmlrenderer.layout.TextUtil.collapsesSpaces;
 import static org.xhtmlrenderer.layout.TextUtil.hangingEnd;
+import static org.xhtmlrenderer.layout.TextUtil.isCollapsibleSpace;
 import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
 
 /**
@@ -32,9 +33,9 @@ import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
  * a box is glued to the text before it if the line breaking strategy finds no break point between the two.
  * <p>
  * An inline-block or an inline-table ends the text before it. The text after it is glued to it only where their
- * nearest common ancestor does not let the line wrap. A box out of the flow, or an inline box with no text, is
- * skipped. A text which may break between any two letters ({@code word-break: break-all}) is glued
- * to nothing, unless {@code white-space} does not let it wrap. The text after it is glued to it only where the
+ * nearest common ancestor does not let the line wrap. A box out of the flow is skipped. An empty inline box
+ * contributes its edges but no break point. A text which may break between any two letters ({@code word-break: break-all})
+ * is glued to nothing, unless {@code white-space} does not let it wrap. The text after it is glued to it only where the
  * boundary between them may not break.
  */
 final class InlineBoundaryBreaks {
@@ -70,13 +71,19 @@ final class InlineBoundaryBreaks {
         return lead(index).glued();
     }
 
-    /** The width of the text after the box at {@code index}, up to the next break point: the line may not end before it. */
+    /** The width after the box at {@code index}, up to the next break point: the line may not end before it. */
     @CheckReturnValue
     int gluedWidthAfter(int index) {
         int width = 0;
+        Styleable previous = content.get(index);
         for (int i = index + 1; i < content.size(); i++) {
             Styleable child = content.get(i);
             if (isTransparent(child)) {
+                if (child instanceof InlineBox box && box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
+                    CalculatedStyle style = box.getStyle();
+                    width += style.getMarginBorderPadding(c, cbWidth, Edge.LEFT);
+                    width += style.getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+                }
                 continue;
             }
             Lead lead = lead(i);
@@ -87,8 +94,22 @@ final class InlineBoundaryBreaks {
             if (!lead.whole()) {
                 break;
             }
+            previous = child;
         }
         return width;
+    }
+
+    /** A trailing collapsible space can disappear at the break before an empty box. */
+    private static boolean endsInWord(Styleable previous) {
+        if (!(previous instanceof InlineBox box)) {
+            return false;
+        }
+        String text = text(box);
+        if (text.isEmpty()) {
+            return false;
+        }
+        char last = text.charAt(text.length() - 1);
+        return last != WhitespaceStripper.EOLC && !(collapsesSpaces(box.getStyle()) && isCollapsibleSpace(last));
     }
 
     /**
