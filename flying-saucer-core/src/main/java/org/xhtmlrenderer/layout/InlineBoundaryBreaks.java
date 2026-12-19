@@ -95,10 +95,9 @@ final class InlineBoundaryBreaks {
             }
             if (isTransparent(child)) {
                 if (child instanceof InlineBox box && box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
-                    int edges = emptyWidth(box);
-                    width += edges;
+                    width += emptyWidth(box);
                     // Count each enclosing box once, even with several empty children.
-                    while (edges != 0 && counted < wrappers.size()) {
+                    while (counted < wrappers.size()) {
                         InlineBox wrapper = wrappers.get(counted++);
                         if (text(wrapper).isEmpty()) {
                             width += wrapper.getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);

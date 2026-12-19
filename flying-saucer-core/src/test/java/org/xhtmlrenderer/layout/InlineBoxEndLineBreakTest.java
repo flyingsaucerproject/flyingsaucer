@@ -79,6 +79,29 @@ class InlineBoxEndLineBreakTest {
         assertThat(lines.get(1).getWidth()).isEqualTo(lineBoxes(layout(500, "yyyy")).getFirst().getWidth() + 40);
     }
 
+    @Test
+    void aWrapperCountsEvenWhenTheEmptyChildHasNoEdges() {
+        String content = "xx yyyy<span style='padding-right: 10px'><i></i></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-10px", "10px"})
+    void aBlockInsideAnInlineCountsItsLeftEdgeOnce(String margin) {
+        String start = "xx yyyy<span style='margin-left: " + margin + "'><b>" +
+                "<i style='display: inline-block; width: 5px'></i> q</b>";
+        for (String end : List.of("<i style='padding-left: 10px'></i>", "<i style='padding-right: 10px'><em></em></i>")) {
+            String content = start + end + "</span>";
+            int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+            assertThat(lineBoxes(layout(width, content))).hasSize(1);
+            assertThat(lineBoxes(layout(width - 1, content))).hasSize(2);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"margin-left: -10px", "margin-right: -10px", "padding-left: 10px", "padding-right: 10px"})
     void aWrapperCountsOnceAroundEmptyChildren(String edge) {

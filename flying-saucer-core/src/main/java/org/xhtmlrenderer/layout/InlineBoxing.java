@@ -350,6 +350,12 @@ public final class InlineBoxing {
                     if (currentIB == null) {
                         currentLine.addChildForLayout(c, child);
                     } else {
+                        if (currentIB.isPending()) {
+                            int left = currentIB.getStyle().getMarginBorderPadding(
+                                    c, maxAvailableWidth, Edge.LEFT);
+                            pendingLeftMBP -= left;
+                            remainingWidth -= left;
+                        }
                         currentIB.addInlineChild(c, child);
                     }
 
@@ -357,11 +363,6 @@ public final class InlineBoxing {
                     currentLine.setContainsBlockLevelContent(true);
 
                     remainingWidth -= child.getWidth();
-
-                    if (currentIB != null && currentIB.isStartsHere()) {
-                        pendingLeftMBP -= currentIB.getStyle().getMarginBorderPadding(
-                                c, maxAvailableWidth, Edge.LEFT);
-                    }
 
                     needFirstLetter = false;
 
