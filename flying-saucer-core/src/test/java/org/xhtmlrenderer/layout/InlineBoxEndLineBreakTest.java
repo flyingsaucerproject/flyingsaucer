@@ -79,6 +79,37 @@ class InlineBoxEndLineBreakTest {
         assertThat(lines.get(1).getWidth()).isEqualTo(lineBoxes(layout(500, "yyyy")).getFirst().getWidth() + 40);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"40px", "-10px"})
+    void aLeftEdgeDoesNotAffectTheLineAfterAnInlineBlock(String margin) {
+        String content = "<span style='margin-left: " + margin + "'><b></b>" +
+                "<i style='display: inline-block; width: 5px'></i></span>" +
+                "<span style='white-space: pre'>&#10;</span><span>aaa aaa</span>";
+        int width = lineBoxes(layout(500, "aaa aaa")).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("", "aaa aaa");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("", "aaa", "aaa");
+    }
+
+    @Test
+    void aParentMarginIsNotCountedAgainWhenItsChildWraps() {
+        String child = "<b style='padding-left: 11px'>x<i style='display: inline-block; width: 5px'></i> y</b>";
+        String content = "aa <span style='margin-left: 14px'>" + child + "</span>";
+        int width = lineBoxes(layout(500, child)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("aa", "x y");
+    }
+
+    @Test
+    void aFirstLetterCountsItsOwnEdgesAndTheEnclosingMargin() {
+        String css = "div:first-letter { padding-left: 4px; padding-right: 3px }";
+        String content = "<span style='margin-left: -12px'>a</span> aa bb";
+        int width = lineBoxes(layout(css, 500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(css, width, content)))).containsExactly("a aa bb");
+        assertThat(texts(lineBoxes(layout(css, width - 1, content)))).containsExactly("a aa", "bb");
+    }
+
     @Test
     void aWrapperCountsEvenWhenTheEmptyChildHasNoEdges() {
         String content = "xx yyyy<span style='padding-right: 10px'><i></i></span>";

@@ -107,6 +107,7 @@ public final class InlineBoxing {
         }
         c.setCurrentMarkerData(null);
 
+        // Charge the left edge once, when a child, text or the closing edge commits the box to a line.
         int pendingLeftMBP = 0;
         int pendingRightMBP = 0;
 
@@ -144,6 +145,8 @@ public final class InlineBoxing {
                     if (previousIB == null) {
                         currentLine.addChildForLayout(c, currentIB);
                     } else {
+                        remainingWidth -= pendingLeftMBP;
+                        pendingLeftMBP = 0;
                         previousIB.addInlineChild(c, currentIB);
                     }
 
@@ -206,12 +209,10 @@ public final class InlineBoxing {
                         InlineLayoutBox firstLetter =
                                 addFirstLetterBox(c, currentLine, currentIB, lbContext,
                                         maxAvailableWidth, remainingWidth);
-                        remainingWidth -= firstLetter.getInlineWidth();
-
-                        if (currentIB.isStartsHere()) {
-                            pendingLeftMBP -= currentIB.getStyle().getMarginBorderPadding(
-                                    c, maxAvailableWidth, Edge.LEFT);
-                        }
+                        remainingWidth -= firstLetter.getInlineWidth() + pendingLeftMBP
+                                + firstLetter.getStyle().getMarginBorderPadding(c, maxAvailableWidth, Edge.LEFT)
+                                + firstLetter.getStyle().getMarginBorderPadding(c, maxAvailableWidth, Edge.RIGHT);
+                        pendingLeftMBP = 0;
 
                         needFirstLetter = false;
                         afterFirstLetter = true;
@@ -248,15 +249,8 @@ public final class InlineBoxing {
                             currentIB.addInlineChild(c, inlineText);
                             currentLine.setContainsContent(true);
                             lbContext.setStart(lbContext.getEnd());
-                            remainingWidth -= inlineText.getWidth();
-
-                            if (currentIB.isStartsHere()) {
-                                int marginBorderPadding =
-                                        currentIB.getStyle().getMarginBorderPadding(
-                                                c, maxAvailableWidth, Edge.LEFT);
-                                pendingLeftMBP -= marginBorderPadding;
-                                remainingWidth -= marginBorderPadding;
-                            }
+                            remainingWidth -= inlineText.getWidth() + pendingLeftMBP;
+                            pendingLeftMBP = 0;
                         } else {
                             // The text is not taken, nor the new line it ends on: the line ends where the text starts
                             lbContext.resetEnd();
@@ -290,7 +284,8 @@ public final class InlineBoxing {
                             c, maxAvailableWidth, Edge.RIGHT);
 
                     pendingRightMBP -= rightMBP;
-                    remainingWidth -= rightMBP;
+                    remainingWidth -= rightMBP + pendingLeftMBP;
+                    pendingLeftMBP = 0;
 
                     openInlineBoxes.remove(openInlineBoxes.size() - 1);
 
@@ -350,12 +345,8 @@ public final class InlineBoxing {
                     if (currentIB == null) {
                         currentLine.addChildForLayout(c, child);
                     } else {
-                        if (currentIB.isPending()) {
-                            int left = currentIB.getStyle().getMarginBorderPadding(
-                                    c, maxAvailableWidth, Edge.LEFT);
-                            pendingLeftMBP -= left;
-                            remainingWidth -= left;
-                        }
+                        remainingWidth -= pendingLeftMBP;
+                        pendingLeftMBP = 0;
                         currentIB.addInlineChild(c, child);
                     }
 
