@@ -75,13 +75,35 @@ final class InlineBoundaryBreaks {
     int gluedWidthAfter(int index) {
         int width = 0;
         int previous = index;
+        // InlineBoxing already reserves the right edges of boxes open at index.
+        List<InlineBox> wrappers = new ArrayList<>();
+        int counted = 0;
         for (int i = index + 1; i < content.size(); i++) {
             Styleable child = content.get(i);
+            if (child instanceof InlineBox box && box.isStartsHere() != box.isEndsHere()) {
+                if (box.isStartsHere()) {
+                    wrappers.add(box);
+                } else if (!wrappers.isEmpty()) {
+                    wrappers.removeLast();
+                    if (counted > wrappers.size()) {
+                        counted--;
+                        if (text(box).isEmpty() && endsInWord(previous)) {
+                            width += box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+                        }
+                    }
+                }
+            }
             if (isTransparent(child)) {
                 if (child instanceof InlineBox box && box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
-                    CalculatedStyle style = box.getStyle();
-                    width += style.getMarginBorderPadding(c, cbWidth, Edge.LEFT);
-                    width += style.getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+                    int edges = emptyWidth(box);
+                    width += edges;
+                    // Count each enclosing box once, even with several empty children.
+                    while (edges != 0 && counted < wrappers.size()) {
+                        InlineBox wrapper = wrappers.get(counted++);
+                        if (text(wrapper).isEmpty()) {
+                            width += wrapper.getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);
+                        }
+                    }
                 }
                 continue;
             }
@@ -96,6 +118,12 @@ final class InlineBoundaryBreaks {
             previous = i;
         }
         return width;
+    }
+
+    private int emptyWidth(InlineBox box) {
+        CalculatedStyle style = box.getStyle();
+        return style.getMarginBorderPadding(c, cbWidth, Edge.LEFT)
+                + style.getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
     }
 
     /** An empty box after a space that collapses or hangs does not continue the word. */

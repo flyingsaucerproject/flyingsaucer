@@ -80,6 +80,29 @@ class InlineBoxEndLineBreakTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"margin-left: -10px", "margin-right: -10px", "padding-left: 10px", "padding-right: 10px"})
+    void aWrapperCountsOnceAroundEmptyChildren(String edge) {
+        String content = "xx yyyy<span style='" + edge + "'>" +
+                "<i style='padding-left: 20px'></i><i style='padding-right: 20px'></i></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyy");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "xx yyyy<span style='margin-left: -10px'><i style='padding-left: 40px'></i>q</span>",
+            "xx yyyy<span style='margin-right: -10px'>q<i style='padding-left: 40px'></i></span>",
+            "xx <span style='padding-right: 10px'>yyyyq<i style='padding-left: 40px'></i></span>"
+    })
+    void aWrapperCountsOnceWhenTextTouchesTheEmptyChild(String content) {
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyyq");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"padding-right: 10px", "margin-right: 10px", "border-right: 10px solid red"})
     void theEndOfABoxStaysOnTheLineOfItsOverflowingText(String edge) {
         String span = "<span style='" + edge + "'>aaaaaaa</span>";
