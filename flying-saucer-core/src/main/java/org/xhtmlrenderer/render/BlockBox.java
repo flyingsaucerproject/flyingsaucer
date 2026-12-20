@@ -1695,7 +1695,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             boolean atomic = child.getStyle().isInlineBlock() || child.getStyle().isInlineTable();
             CalculatedStyle surrounding = atomic ? child.getStyle().getParent() : child.getStyle();
             boolean nowrap = surrounding != null && surrounding.getWhitespace() == IdentValue.NOWRAP;
-            if (!nowrap || child.getStyle().isFloated()) {
+            if (child.getStyle().isFloated()) {
                 onlyIndependentAtoms = false;
             }
             if (!nowrap && !child.getStyle().isFloated()) {
@@ -1738,6 +1738,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 InlineBox iB = (InlineBox) child;
                 IdentValue whitespace = iB.getStyle().getWhitespace();
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
+                if (whitespace != IdentValue.NOWRAP && !iB.hasWords()) {
+                    onlyIndependentAtoms = false;
+                }
 
                 if (whitespace == IdentValue.NOWRAP) {
                     // Keep the individual minimum too, in case a change of white-space splits the run.
@@ -1857,8 +1860,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 nowrapWidth -= trailingSpace;
             }
         }
-        // If all the content consists of atomic boxes that can wrap between one another, each box has
-        // already contributed its own minimum. Text, inline edges and floats can change where they fit.
+        // If the final nowrap run consists of atomic boxes that can wrap between one another,
+        // each box has already contributed its own minimum.
         if (!onlyIndependentAtoms) {
             childMinWidth = Math.max(childMinWidth, nowrapWidth);
         }

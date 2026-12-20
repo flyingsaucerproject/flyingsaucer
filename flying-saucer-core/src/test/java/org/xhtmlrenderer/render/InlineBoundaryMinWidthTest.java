@@ -133,6 +133,9 @@ class InlineBoundaryMinWidthTest {
         String span = "<span style='white-space: nowrap'><span style='display: " + display +
                 "; width: 100px; height: 10px'></span></span>";
         assertThat(cellWidth(span + span)).isEqualTo(100);
+        assertThat(cellWidth("one " + span + span)).isEqualTo(100);
+        BlockBox padded = cellBox("<span style='padding-right: 14px'></span>" + span + span, "text-align: right;");
+        assertThat(padded.getChild(0).getX()).isNotNegative();
         assertThat(cellBox(span + span, "white-space: nowrap;").getContentWidth()).isEqualTo(200);
     }
 
