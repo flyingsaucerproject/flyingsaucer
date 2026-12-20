@@ -133,7 +133,6 @@ public final class InlineBoxing {
             if (node.getStyle().isInline()) {
                 InlineBox iB = (InlineBox) node;
                 boolean startsGlued = boundaryBreaks.startsGlued(index);
-                Continuation continuation = boundaryBreaks.gluedAfter(index);
 
                 CalculatedStyle style = iB.getStyle();
                 if (iB.isStartsHere()) {
@@ -171,6 +170,7 @@ public final class InlineBoxing {
 
                 String master = iB.isDynamicFunction() ?
                         iB.getContentFunction().getLayoutReplacementText() : iB.getText();
+                Continuation continuation = master.isEmpty() ? Continuation.NONE : boundaryBreaks.gluedAfter(index);
                 LineBreakContext lbContext = new LineBreakContext(master, iB.getTextNode(),
                         boundaryBreaks.edgeAfterText(index));
                 // The rest of the word after a ::first-letter on the same line continues it
