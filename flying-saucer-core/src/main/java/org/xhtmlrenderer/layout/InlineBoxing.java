@@ -66,6 +66,12 @@ public final class InlineBoxing {
     private InlineBoxing() {
     }
 
+    /** Two nowrap texts can still break apart where their nearest common ancestor allows wrapping. */
+    @CheckReturnValue
+    public static boolean canBreakBetweenNowrap(LayoutContext c, InlineBox previous, InlineBox box) {
+        return InlineBoundaryBreaks.canBreakBetweenNowrap(c, previous, box);
+    }
+
     public static void layoutContent(LayoutContext c, BlockBox box, int initialY, int breakAtLine) {
         int maxAvailableWidth = box.getContentWidth();
 

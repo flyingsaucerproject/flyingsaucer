@@ -110,6 +110,20 @@ class InlineBoundaryMinWidthTest {
     }
 
     @Test
+    void aHyphenBetweenNowrapSiblingsCanBreakOnlyWhereTheParentWraps() {
+        String siblings = "<span style='white-space: nowrap'>aaa-</span><span style='white-space: nowrap'>bbb</span>";
+        assertThat(lines(siblings, "")).isEqualTo(2);
+        BlockBox box = cellBox(siblings, "white-space: nowrap;");
+        assertThat(box.getContentWidth()).isEqualTo(box.getChild(0).getWidth());
+    }
+
+    @Test
+    void trimmingNormalTextDoesNotShrinkTheFollowingNowrapPadding() {
+        String padding = "<span style='white-space: nowrap; padding: 0 10px'><span style='padding: 0 10px'></span></span>";
+        assertThat(cellWidth("a " + padding)).isEqualTo(40);
+    }
+
+    @Test
     void aSpaceBeforeAForcedBreakStillFits() {
         BlockBox box = cellBox("aaa <br/>bbb", "white-space: nowrap;");
         assertThat(box.getContentWidth()).isGreaterThanOrEqualTo(box.getChild(0).getWidth());

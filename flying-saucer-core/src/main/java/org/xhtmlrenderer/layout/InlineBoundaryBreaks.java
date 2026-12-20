@@ -206,30 +206,40 @@ final class InlineBoundaryBreaks {
             return Lead.NOT_GLUED;
         }
 
-        CalculatedStyle style = box.getStyle();
         String before = text(previous);
         if (before.charAt(before.length() - 1) == WhitespaceStripper.EOLC) {
             return Lead.NOT_GLUED; // a forced line break ends the text before
         }
         if (breaksAnywhere(previous.getStyle())) {
             // The text before may break after its last letter, where white-space lets the line wrap there
-            return mayBreakBetween(previous, box, before) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
+            return mayBreakBetween(c, previous, box, before) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
+        int end = firstBreak(c, previous, box, before);
+        return end == 0 ? Lead.NOT_GLUED : lead(index, box, end);
+    }
+
+    static boolean canBreakBetweenNowrap(LayoutContext c, InlineBox previous, InlineBox box) {
+        String before = text(previous);
+        return !before.isEmpty() && !text(box).isEmpty() && firstBreak(c, previous, box, before) == 0;
+    }
+
+    /** The first break point in the second box, or zero if the boundary itself permits a break. */
+    private static int firstBreak(LayoutContext c, InlineBox previous, InlineBox box, String before) {
         String text = text(box);
         String joined = before + text;
-        var iterator = Breaker.getBreakPointsProvider(joined, c, box.getElement(), style);
+        var iterator = Breaker.getBreakPointsProvider(joined, c, box.getElement(), box.getStyle());
         BreakPoint bp = iterator.next();
         while (bp.position() != BreakIterator.DONE && bp.position() < before.length()) {
             bp = iterator.next();
         }
         if (bp.position() == before.length()) {
-            if (mayBreakBetween(previous, box, before)) {
-                return Lead.NOT_GLUED;
+            if (mayBreakBetween(c, previous, box, before)) {
+                return 0;
             }
             bp = iterator.next();
         }
 
-        return lead(index, box, bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length());
+        return bp.position() == BreakIterator.DONE ? text.length() : bp.position() - before.length();
     }
 
     /** The first break point in the text of the box, after its first character. */
@@ -318,7 +328,7 @@ final class InlineBoundaryBreaks {
      * space that disappears at the break decides alone. After any other character, such as a hyphen, an em space or a
      * preserved space, the nearest common ancestor of the two boxes decides.
      */
-    private boolean mayBreakBetween(InlineBox previous, InlineBox box, String before) {
+    private static boolean mayBreakBetween(LayoutContext c, InlineBox previous, InlineBox box, String before) {
         char last = before.charAt(before.length() - 1);
         if ((last == ' ' || last == '\t') && collapsesSpaces(previous.getStyle())) {
             return !isUnbreakable(previous.getStyle());
