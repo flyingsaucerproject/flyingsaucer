@@ -127,6 +127,41 @@ class InlineBoundaryMinWidthTest {
         assertThat(box.getContentWidth()).isGreaterThan(100).isEqualTo(box.getChild(0).getWidth());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"inline-block", "inline-table"})
+    void atomicBoxesInSeparateNowrapSpansMayWrap(String display) {
+        String span = "<span style='white-space: nowrap'><span style='display: " + display +
+                "; width: 100px; height: 10px'></span></span>";
+        assertThat(cellWidth(span + span)).isEqualTo(100);
+        assertThat(cellBox(span + span, "white-space: nowrap;").getContentWidth()).isEqualTo(200);
+    }
+
+    @Test
+    void paddingAfterAnAtomicBoxStillFits() {
+        String first = "<span style='white-space: nowrap'><i style='display: inline-block; width: 10px; height: 1px'></i></span>";
+        String second = "<span style='white-space: nowrap; padding-right: 20px'>" +
+                "<i style='display: inline-block; width: 100px; height: 1px'></i></span>";
+        BlockBox box = cellBox(first + second, "text-align: right;");
+        assertThat(box.getChild(0).getX()).isNotNegative();
+    }
+
+    @Test
+    void aFloatCanReduceTheSpaceAvailableToFollowingAtomicBoxes() {
+        String prefix = "<span style='float: right; width: 8px; height: 85px'></span><span></span>";
+        String atom = "<span style='white-space: nowrap'><i style='display: inline-block; width: 60px; height: 8px'></i></span>";
+        BlockBox box = cellBox(prefix + atom + atom, "text-align: right;");
+        assertThat(box.getChild(0).getX()).isNotNegative();
+    }
+
+    @Test
+    void theMaximumIncludesTheFinalNowrapRunAcrossAClearedFloat() {
+        String content = "<span style='display: inline-block; white-space: nowrap'>" +
+                "aaa<span style='float: left; clear: both; width: 1px; height: 1px'></span>aaa</span>";
+        BlockBox box = cellBox(content, "");
+        assertThat(box.getMaxWidth()).isGreaterThanOrEqualTo(box.getMinWidth());
+        assertThat(box.getChild(0).getWidth()).isEqualTo(box.getContentWidth());
+    }
+
     @Test
     void trimmingNormalTextDoesNotShrinkTheFollowingNowrapPadding() {
         String padding = "<span style='white-space: nowrap; padding: 0 10px'><span style='padding: 0 10px'></span></span>";

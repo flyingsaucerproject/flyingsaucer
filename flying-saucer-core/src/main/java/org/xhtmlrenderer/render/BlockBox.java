@@ -1678,6 +1678,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         // A nowrap run contributes one minimum width, including the inline blocks inside it (#795).
         int nowrapWidth = 0;
         Styleable previousNowrap = null;
+        boolean onlyIndependentAtoms = textIndent == 0;
         boolean trimmedLeadingSpace = false;
 
         // The inline box whose last word the next text may continue, and the width of the word so far (#752)
@@ -1694,6 +1695,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             boolean atomic = child.getStyle().isInlineBlock() || child.getStyle().isInlineTable();
             CalculatedStyle surrounding = atomic ? child.getStyle().getParent() : child.getStyle();
             boolean nowrap = surrounding != null && surrounding.getWhitespace() == IdentValue.NOWRAP;
+            if (!nowrap || child.getStyle().isFloated()) {
+                onlyIndependentAtoms = false;
+            }
             if (!nowrap && !child.getStyle().isFloated()) {
                 childMinWidth = Math.max(childMinWidth, nowrapWidth);
                 // A forced break can trim the preferred width even though the line keeps the final space.
@@ -1721,6 +1725,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 block.calcMinMaxWidth(c);
                 lineWidth += block.getMaxWidth();
                 if (nowrap && !child.getStyle().isFloated()) {
+                    if (onlyIndependentAtoms && previousNowrap != null) {
+                        onlyIndependentAtoms = InlineBoxing.canBreakBetweenNowrap(c, previousNowrap, block);
+                    }
                     nowrapWidth += block.getMinWidth();
                     previousNowrap = block;
                     childMaxWidth = Math.max(childMaxWidth, block.getMinWidth());
@@ -1745,7 +1752,11 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                         trimmableIB = iB;
                         trimmedLeadingSpace = lineWidth == 0;
                     }
-                    nowrapWidth += iB.nowrapWidth(c, getContentWidth());
+                    int width = iB.nowrapWidth(c, getContentWidth());
+                    if (!iB.getText().isEmpty() || width != 0 || iB.getMinWidth() != 0) {
+                        onlyIndependentAtoms = false;
+                    }
+                    nowrapWidth += width;
                     lineWidth += textIndent + iB.getMaxWidth();
                     openWordEnd = null;
                     pendingStartWidth = 0;
@@ -1846,7 +1857,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 nowrapWidth -= trailingSpace;
             }
         }
-        childMinWidth = Math.max(childMinWidth, nowrapWidth);
+        // If all the content consists of atomic boxes that can wrap between one another, each box has
+        // already contributed its own minimum. Text, inline edges and floats can change where they fit.
+        if (!onlyIndependentAtoms) {
+            childMinWidth = Math.max(childMinWidth, nowrapWidth);
+        }
+        childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }

@@ -218,13 +218,15 @@ final class InlineBoundaryBreaks {
         return end == 0 ? Lead.NOT_GLUED : lead(index, box, end);
     }
 
-    static boolean canBreakBetweenNowrap(LayoutContext c, Styleable previous, InlineBox box) {
+    static boolean canBreakBetweenNowrap(LayoutContext c, Styleable previous, Styleable box) {
         if (previous instanceof BlockBox atomic) {
             return mayBreakAfter(c, atomic, box);
         }
-        InlineBox left = (InlineBox) previous;
-        String before = text(left);
-        return !before.isEmpty() && !text(box).isEmpty() && firstBreak(c, left, box, before) == 0;
+        if (previous instanceof InlineBox left && box instanceof InlineBox right) {
+            String before = text(left);
+            return !before.isEmpty() && !text(right).isEmpty() && firstBreak(c, left, right, before) == 0;
+        }
+        return false;
     }
 
     /** The first break point in the second box, or zero if the boundary itself permits a break. */
@@ -299,13 +301,13 @@ final class InlineBoundaryBreaks {
     }
 
     /**
-     * The nearest common ancestor of an inline-block or an inline-table and the text after it decides if the line may
+     * The nearest common ancestor of an inline-block or an inline-table and the box after it decides if the line may
      * break between them (<a href="https://www.w3.org/TR/css-text-3/#line-break-details">CSS Text 3, § 5.5</a>).
      */
-    private static boolean mayBreakAfter(LayoutContext c, BlockBox atomic, InlineBox box) {
-        Element ancestor = commonAncestor(atomic.getElement(), owner(box));
+    private static boolean mayBreakAfter(LayoutContext c, BlockBox atomic, Styleable box) {
+        Element ancestor = commonAncestor(atomic.getElement(), box instanceof InlineBox text ? owner(text) : box.getElement());
         if (ancestor == null) {
-            return !isUnbreakable(box.getStyle());
+            return box instanceof InlineBox text && !isUnbreakable(text.getStyle());
         }
         return !isUnbreakable(c.getSharedContext().getStyle(ancestor));
     }
