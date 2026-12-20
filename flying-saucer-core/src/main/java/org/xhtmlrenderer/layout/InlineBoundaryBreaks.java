@@ -11,6 +11,7 @@ import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CalculatedStyle.Edge;
 import org.xhtmlrenderer.layout.breaker.BreakPoint;
 import org.xhtmlrenderer.layout.breaker.Breaker;
+import org.xhtmlrenderer.layout.breaker.Breaker.Continuation;
 import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
@@ -70,51 +71,79 @@ final class InlineBoundaryBreaks {
         return lead(index).glued();
     }
 
-    /** The width after the box at {@code index}, up to the next break point: the line may not end before it. */
+    /** A wrapper opened during lookahead. Its left edge belongs to its first glued child, or to its own text. */
+    private static final class Wrapper {
+        private final InlineBox box;
+        private boolean counted;
+
+        Wrapper(InlineBox box, boolean hasText) {
+            this.box = box;
+            counted = hasText; // lead() includes the opening text's left edge
+        }
+    }
+
+    /** The content after the box at {@code index}, up to the next break point. Its edges may cancel out. */
     @CheckReturnValue
-    int gluedWidthAfter(int index) {
+    Continuation gluedAfter(int index) {
         int width = 0;
+        boolean glued = false;
         int previous = index;
-        // InlineBoxing already reserves the right edges of boxes open at index.
-        List<InlineBox> wrappers = new ArrayList<>();
-        int counted = 0;
+        // An absolutely positioned box has no text of its own.
+        if (!(content.get(index) instanceof InlineBox)) {
+            while (previous > 0 && isTransparent(content.get(previous))) {
+                previous--;
+            }
+        }
+        // Only text reserves the right edges of wrappers already open at index.
+        boolean atomic = content.get(index) instanceof BlockBox && !isTransparent(content.get(index));
+        List<Wrapper> wrappers = new ArrayList<>();
         for (int i = index + 1; i < content.size(); i++) {
             Styleable child = content.get(i);
-            if (child instanceof InlineBox box && box.isStartsHere() != box.isEndsHere()) {
-                if (box.isStartsHere()) {
-                    wrappers.add(box);
-                } else if (!wrappers.isEmpty()) {
-                    wrappers.removeLast();
-                    if (counted > wrappers.size()) {
-                        counted--;
-                        if (text(box).isEmpty() && endsInWord(previous)) {
-                            width += box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
-                        }
-                    }
+            if (!(child instanceof InlineBox box)) {
+                if (isTransparent(child)) {
+                    continue;
                 }
-            }
-            if (isTransparent(child)) {
-                if (child instanceof InlineBox box && box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
-                    width += emptyWidth(box);
-                    // Count each enclosing box once, even with several empty children.
-                    while (counted < wrappers.size()) {
-                        InlineBox wrapper = wrappers.get(counted++);
-                        if (text(wrapper).isEmpty()) {
-                            width += wrapper.getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);
-                        }
-                    }
-                }
-                continue;
-            }
-            Lead lead = lead(i);
-            if (!lead.glued()) {
                 break;
             }
-            width += lead.width();
-            if (!lead.whole()) {
+            boolean empty = text(box).isEmpty();
+            if (!empty) {
+                Lead lead = lead(i);
+                if (!lead.glued()) {
+                    break;
+                }
+                glued = true;
+                width += lead.width() + uncountedLeftEdges(wrappers);
+                if (!lead.whole()) {
+                    break;
+                }
+                previous = i;
+            } else if (box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
+                glued = true;
+                width += emptyWidth(box) + uncountedLeftEdges(wrappers);
+            }
+            if (box.isStartsHere() && !box.isEndsHere()) {
+                wrappers.add(new Wrapper(box, !empty));
+            } else if (box.isEndsHere() && !box.isStartsHere()) {
+                // Closing text includes the right edge in its lead. Empty closures do not.
+                boolean countRight = wrappers.isEmpty() ? atomic : wrappers.removeLast().counted;
+                if (empty && countRight && endsInWord(previous)) {
+                    glued = true;
+                    width += box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+                }
+            }
+        }
+        return glued ? new Continuation(true, width) : Continuation.NONE;
+    }
+
+    private int uncountedLeftEdges(List<Wrapper> wrappers) {
+        int width = 0;
+        for (int i = wrappers.size() - 1; i >= 0; i--) {
+            Wrapper wrapper = wrappers.get(i);
+            if (wrapper.counted) {
                 break;
             }
-            previous = i;
+            wrapper.counted = true;
+            width += wrapper.box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);
         }
         return width;
     }
@@ -128,7 +157,7 @@ final class InlineBoundaryBreaks {
     /** An empty box after a space that collapses or hangs does not continue the word. */
     private boolean endsInWord(int index) {
         if (!(content.get(index) instanceof InlineBox box)) {
-            return false;
+            return !isTransparent(content.get(index));
         }
         String text = text(box);
         int end = text.length();

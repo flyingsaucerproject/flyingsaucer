@@ -101,6 +101,76 @@ class InlineBoxEndLineBreakTest {
     }
 
     @Test
+    void anAbsoluteBoxCannotSplitAWordEvenWhenTheRestHasZeroWidth() {
+        int width = lineBoxes(layout(500, "b")).getFirst().getWidth();
+        String content = "aaaaaaa" + ABS + "<span style='margin-left: -" + width + "px'>b</span>";
+
+        assertThat(texts(lineBoxes(layout(40, content)))).containsExactly("aaaaaaab");
+    }
+
+    @Test
+    void oppositeEmptyMarginsStayWithTheWordBeforeAnAbsoluteBox() {
+        String content = "aaaaaaa" + ABS + "<i style='margin-left: -10px'></i><i style='margin-right: 10px'></i>";
+
+        assertThat(lineBoxes(layout(40, content))).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<span style='display: inline-block; width: 30px; height: 5px'></span>",
+            "<img style='width: 30px; height: 5px' src='" + GIF + "'/>"})
+    void anEmptyBoxMovesWithTheAtomicBoxBeforeIt(String atomic) {
+        String content = "xx " + atomic + "<i style='padding-right: 10px'></i>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(lineBoxes(layout(width, content))).hasSize(1);
+        List<LineBox> lines = lineBoxes(layout(width - 1, content));
+        assertThat(texts(lines)).containsExactly("xx", "");
+        assertThat(lines.getLast().getWidth()).isEqualTo(40);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"e", "e<i></i>", "<i></i>e", "<i></i>e<i></i>"})
+    void nestedWrappersCountBothEdgesOnceAroundText(String inner) {
+        String content = "xx yyyy<span style='padding: 0 8px 0 6px'><span style='padding: 0 12px 0 4px'>" +
+                inner + "</span></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyye");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyye");
+    }
+
+    @Test
+    void theFirstLetterPaddingAndPositiveSpanMarginAreEachCountedOnce() {
+        String css = "div:first-letter { padding-left: 7px; padding-right: 5px }";
+        String content = "<span style='margin-left: 40px'>aa</span> bb";
+        int width = lineBoxes(layout(css, 500, content)).getFirst().getWidth();
+
+        assertThat(texts(lineBoxes(layout(css, width, content)))).containsExactly("aa bb");
+        assertThat(texts(lineBoxes(layout(css, width - 1, content)))).containsExactly("aa", "bb");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"margin-left: -12px", "margin-left: 12px", "margin-right: -12px", "margin-right: 12px"})
+    void aParentEdgeCountsOnceWithAnInlineBlockAndAnEmptyBox(String margin) {
+        String content = "abc <span style='" + margin + "'><b><i style='display: inline-block; width: 28px'></i></b>" +
+                "<i style='padding-right: 10px'></i></span>";
+        int width = lineBoxes(layout(500, content)).getFirst().getWidth();
+
+        assertThat(lineBoxes(layout(width, content))).hasSize(1);
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("abc", "");
+    }
+
+    @Test
+    void nestedWrappersKeepTheirRightEdgesWithTheirLastWord() {
+        String content = "xx yyyy<span style='padding: 0 13px 0 6px'><span style='padding: 0 8px 0 4px'>e f</span></span>z";
+        int width = lineBoxes(layout(500, "xx yyyy<span>e</span>")).getFirst().getWidth() + 6 + 4;
+
+        assertThat(texts(lineBoxes(layout(width, content)))).containsExactly("xx yyyye", "fz");
+        assertThat(texts(lineBoxes(layout(width - 1, content)))).containsExactly("xx", "yyyye", "fz");
+    }
+
+    @Test
     void aFirstLetterCountsItsOwnEdgesAndTheEnclosingMargin() {
         String css = "div:first-letter { padding-left: 4px; padding-right: 3px }";
         String content = "<span style='margin-left: -12px'>a</span> aa bb";

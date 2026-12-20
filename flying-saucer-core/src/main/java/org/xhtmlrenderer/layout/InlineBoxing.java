@@ -31,6 +31,7 @@ import org.xhtmlrenderer.css.style.FSDerivedValue;
 import org.xhtmlrenderer.css.style.derived.BorderPropertySet;
 import org.xhtmlrenderer.css.style.derived.RectPropertySet;
 import org.xhtmlrenderer.layout.breaker.Breaker;
+import org.xhtmlrenderer.layout.breaker.Breaker.Continuation;
 import org.xhtmlrenderer.render.AnonymousBlockBox;
 import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.Box;
@@ -132,7 +133,7 @@ public final class InlineBoxing {
             if (node.getStyle().isInline()) {
                 InlineBox iB = (InlineBox) node;
                 boolean startsGlued = boundaryBreaks.startsGlued(index);
-                int gluedWidthAfter = boundaryBreaks.gluedWidthAfter(index);
+                Continuation continuation = boundaryBreaks.gluedAfter(index);
 
                 CalculatedStyle style = iB.getStyle();
                 if (iB.isStartsHere()) {
@@ -223,7 +224,7 @@ public final class InlineBoxing {
                         boolean startsWord = (!startsGlued || lbContext.getStart() > 0) && !afterFirstLetter;
                         boolean mayStartLine = startsWord || style.getWordWrap() == IdentValue.BREAK_WORD && mayWrap(style);
                         InlineText inlineText = layoutText(
-                                c, iB.getStyle(), remainingWidth - fit, maxAvailableWidth, lbContext, false, gluedWidthAfter, endEdges);
+                                c, iB.getStyle(), remainingWidth - fit, maxAvailableWidth, lbContext, false, continuation, endEdges);
                         if (lbContext.isUnbreakable() && !currentLine.isContainsContent()) {
                             int delta = c.getBlockFormattingContext().getNextLineBoxDelta(c, currentLine, maxAvailableWidth);
                             if (delta > 0) {
@@ -321,7 +322,7 @@ public final class InlineBoxing {
                     // and may break after the box
                     if ((child.getStyle().isAbsolute() || child.getStyle().isFixed())
                             && remainingWidth < 0 && currentLine.isContainsContent()
-                            && mayWrap(child.getStyle()) && boundaryBreaks.gluedWidthAfter(index) == 0) {
+                            && mayWrap(child.getStyle()) && !boundaryBreaks.gluedAfter(index).glued()) {
                         currentLine = lines.breakLine(currentLine);
                         currentIB = addOpenInlineBoxes(
                                 c, currentLine, openInlineBoxes, maxAvailableWidth, iBMap);
@@ -332,7 +333,8 @@ public final class InlineBoxing {
                 } else if (child.getStyle().isInlineBlock() || child.getStyle().isInlineTable()) {
                     layoutInlineBlockContent(c, box, child, initialY);
 
-                    if (child.getWidth() > remainingWidth && currentLine.isContainsContent()) {
+                    if (currentLine.isContainsContent() &&
+                            pendingLeftMBP + child.getWidth() + boundaryBreaks.gluedAfter(index).width() > remainingWidth) {
                         currentLine = lines.breakLine(currentLine);
                         currentIB = addOpenInlineBoxes(
                                 c, currentLine, openInlineBoxes, maxAvailableWidth, iBMap);
@@ -398,7 +400,7 @@ public final class InlineBoxing {
         currentIB.addInlineChild(c, iB);
         current.setContainsContent(true);
 
-        InlineText text = layoutText(c, iB.getStyle(), remainingWidth, maxAvailableWidth, lbContext, true, 0, 0);
+        InlineText text = layoutText(c, iB.getStyle(), remainingWidth, maxAvailableWidth, lbContext, true, Continuation.NONE, 0);
         iB.addInlineChild(c, text);
         iB.setInlineWidth(text.getWidth());
 
@@ -949,7 +951,7 @@ public final class InlineBoxing {
 
     private static InlineText layoutText(LayoutContext c, CalculatedStyle style,
                                          int remainingWidth, int maxAvailableWidth,
-                                         LineBreakContext lbContext, boolean needFirstLetter, int gluedWidthAfter,
+                                         LineBreakContext lbContext, boolean needFirstLetter, Continuation continuation,
                                          int endEdges) {
         String masterText = lbContext.getMaster();
         if (needFirstLetter) {
@@ -957,7 +959,7 @@ public final class InlineBoxing {
             lbContext.setMaster(masterText);
             Breaker.breakFirstLetter(c, lbContext, remainingWidth, style);
         } else {
-            Breaker.breakText(c, lbContext, remainingWidth, maxAvailableWidth, style, gluedWidthAfter, endEdges);
+            Breaker.breakText(c, lbContext, remainingWidth, maxAvailableWidth, style, continuation, endEdges);
         }
 
         return new InlineText(lbContext.getMaster(), lbContext.getTextNode(),
