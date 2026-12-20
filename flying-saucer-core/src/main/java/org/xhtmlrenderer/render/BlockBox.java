@@ -1695,6 +1695,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             boolean nowrap = surrounding != null && surrounding.getWhitespace() == IdentValue.NOWRAP;
             if (!nowrap && !child.getStyle().isFloated()) {
                 childMinWidth = Math.max(childMinWidth, nowrapWidth);
+                // A forced break can trim the preferred width even though the line keeps the final space.
+                childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
                 nowrapWidth = 0;
             }
 
@@ -1718,9 +1720,10 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 lineWidth += block.getMaxWidth();
                 if (nowrap && !child.getStyle().isFloated()) {
                     nowrapWidth += block.getMinWidth();
-                } else if (block.getMinWidth() > childMinWidth) {
-                    childMinWidth = block.getMinWidth();
+                    childMaxWidth = Math.max(childMaxWidth, block.getMinWidth());
                 }
+                // A negative margin elsewhere in the run can make it narrower than this box.
+                childMinWidth = Math.max(childMinWidth, block.getMinWidth());
             } else { /* child.getStyle().isInline() */
                 InlineBox iB = (InlineBox) child;
                 IdentValue whitespace = iB.getStyle().getWhitespace();
