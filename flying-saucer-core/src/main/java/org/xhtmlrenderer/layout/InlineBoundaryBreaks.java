@@ -277,7 +277,7 @@ final class InlineBoundaryBreaks {
         }
         Styleable previousContent = previousContent(index);
         if (previousContent instanceof BlockBox atomic) {
-            return mayBreakAfter(atomic, box) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
+            return mayBreakAfter(c, atomic, box) ? Lead.NOT_GLUED : lead(index, box, firstBreakPoint(box));
         }
         if (!(previousContent instanceof InlineBox previous)) {
             return Lead.NOT_GLUED;
@@ -295,9 +295,13 @@ final class InlineBoundaryBreaks {
         return end == 0 ? Lead.NOT_GLUED : lead(index, box, end);
     }
 
-    static boolean canBreakBetweenNowrap(LayoutContext c, InlineBox previous, InlineBox box) {
-        String before = text(previous);
-        return !before.isEmpty() && !text(box).isEmpty() && firstBreak(c, previous, box, before) == 0;
+    static boolean canBreakBetweenNowrap(LayoutContext c, Styleable previous, InlineBox box) {
+        if (previous instanceof BlockBox atomic) {
+            return mayBreakAfter(c, atomic, box);
+        }
+        InlineBox left = (InlineBox) previous;
+        String before = text(left);
+        return !before.isEmpty() && !text(box).isEmpty() && firstBreak(c, left, box, before) == 0;
     }
 
     /** The first break point in the second box, or zero if the boundary itself permits a break. */
@@ -375,7 +379,7 @@ final class InlineBoundaryBreaks {
      * The nearest common ancestor of an inline-block or an inline-table and the text after it decides if the line may
      * break between them (<a href="https://www.w3.org/TR/css-text-3/#line-break-details">CSS Text 3, § 5.5</a>).
      */
-    private boolean mayBreakAfter(BlockBox atomic, InlineBox box) {
+    private static boolean mayBreakAfter(LayoutContext c, BlockBox atomic, InlineBox box) {
         Element ancestor = commonAncestor(atomic.getElement(), owner(box));
         if (ancestor == null) {
             return !isUnbreakable(box.getStyle());

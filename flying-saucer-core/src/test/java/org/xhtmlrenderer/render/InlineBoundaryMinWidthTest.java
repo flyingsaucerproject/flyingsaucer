@@ -117,6 +117,16 @@ class InlineBoundaryMinWidthTest {
         assertThat(box.getContentWidth()).isEqualTo(box.getChild(0).getWidth());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"inline-block", "inline-table"})
+    void textMayWrapAfterAnAtomicBoxInAnotherNowrapSpan(String display) {
+        String siblings = "<span style='white-space: nowrap'><span style='display: " + display +
+                "; width: 100px; height: 10px'></span></span><span style='white-space: nowrap'>bbbb</span>";
+        assertThat(cellWidth(siblings)).isEqualTo(100);
+        BlockBox box = cellBox(siblings, "white-space: nowrap;");
+        assertThat(box.getContentWidth()).isGreaterThan(100).isEqualTo(box.getChild(0).getWidth());
+    }
+
     @Test
     void trimmingNormalTextDoesNotShrinkTheFollowingNowrapPadding() {
         String padding = "<span style='white-space: nowrap; padding: 0 10px'><span style='padding: 0 10px'></span></span>";

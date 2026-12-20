@@ -67,9 +67,9 @@ public final class InlineBoxing {
     private InlineBoxing() {
     }
 
-    /** Two nowrap texts can still break apart where their nearest common ancestor allows wrapping. */
+    /** Two nowrap boxes can still break apart where their nearest common ancestor allows wrapping. */
     @CheckReturnValue
-    public static boolean canBreakBetweenNowrap(LayoutContext c, InlineBox previous, InlineBox box) {
+    public static boolean canBreakBetweenNowrap(LayoutContext c, Styleable previous, InlineBox box) {
         return InlineBoundaryBreaks.canBreakBetweenNowrap(c, previous, box);
     }
 
