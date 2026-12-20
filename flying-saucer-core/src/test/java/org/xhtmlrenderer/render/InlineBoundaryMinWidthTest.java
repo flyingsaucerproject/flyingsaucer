@@ -122,6 +122,22 @@ class InlineBoundaryMinWidthTest {
         assertThat(cellWidth(content)).isGreaterThanOrEqualTo(cellWidth("aaa") + 20);
     }
 
+    @Test
+    void aNegativeMarginCannotReduceTheMinimumOfAnInlineBlock() {
+        String content = "<span style='display: inline-block; width: 100px; height: 1px'></span>" +
+                "<span style='margin-right: -80px'></span>";
+        BlockBox box = cellBox(content, "white-space: nowrap;");
+        assertThat(box.getMinWidth()).isEqualTo(100);
+        assertThat(box.getMaxWidth()).isGreaterThanOrEqualTo(box.getMinWidth());
+    }
+
+    @Test
+    void theMaximumIncludesTheWholeNowrapRunBeforeABreak() {
+        BlockBox box = cellBox("<span style='white-space: nowrap'>aaa<span>bbb </span></span><br/>x", "text-align: right;");
+        assertThat(box.getChild(0).getX()).isNotNegative();
+        assertThat(box.getMaxWidth()).isGreaterThanOrEqualTo(box.getMinWidth());
+    }
+
     private static int lines(String cell, String cellStyle) {
         return cellBox(cell, cellStyle).getChildCount();
     }
