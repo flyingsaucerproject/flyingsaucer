@@ -1732,11 +1732,17 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 if (whitespace == IdentValue.NOWRAP) {
                     // Keep the individual minimum too, in case a change of white-space splits the run.
                     childMinWidth = Math.max(childMinWidth, iB.getMinWidth());
-                    nowrapWidth += iB.nowrapWidth(c, getContentWidth());
                     if (!iB.getText().isEmpty()) {
+                        if (trimmableIB != null && trimmableIB.getStyle().getWhitespace() == IdentValue.NOWRAP
+                                && InlineBoxing.canBreakBetweenNowrap(c, trimmableIB, iB)) {
+                            childMinWidth = Math.max(childMinWidth, nowrapWidth);
+                            childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
+                            nowrapWidth = 0;
+                        }
                         trimmableIB = iB;
                         trimmedLeadingSpace = lineWidth == 0;
                     }
+                    nowrapWidth += iB.nowrapWidth(c, getContentWidth());
                     lineWidth += textIndent + iB.getMaxWidth();
                     openWordEnd = null;
                     pendingStartWidth = 0;
@@ -1829,10 +1835,13 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         }
 
         if (trimmableIB != null) {
-            int trailingSpace = trimmableIB.getStyle().getWhitespace() == IdentValue.NOWRAP ?
+            boolean nowrap = trimmableIB.getStyle().getWhitespace() == IdentValue.NOWRAP;
+            int trailingSpace = nowrap ?
                     trimmableIB.nowrapTrailingSpaceWidth(c, trimmedLeadingSpace) : trimmableIB.getTrailingSpaceWidth(c);
             lineWidth -= trailingSpace;
-            nowrapWidth -= trailingSpace;
+            if (nowrap) {
+                nowrapWidth -= trailingSpace;
+            }
         }
         childMinWidth = Math.max(childMinWidth, nowrapWidth);
         if (lineWidth > childMaxWidth) {
