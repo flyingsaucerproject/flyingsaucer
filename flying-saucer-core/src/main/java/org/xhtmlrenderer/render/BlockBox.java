@@ -1677,6 +1677,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         InlineBox trimmableIB = null;
         // A nowrap run contributes one minimum width, including the inline blocks inside it (#795).
         int nowrapWidth = 0;
+        Styleable previousNowrap = null;
         boolean trimmedLeadingSpace = false;
 
         // The inline box whose last word the next text may continue, and the width of the word so far (#752)
@@ -1698,6 +1699,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 // A forced break can trim the preferred width even though the line keeps the final space.
                 childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
                 nowrapWidth = 0;
+                previousNowrap = null;
             }
 
             if (child.getStyle().isFloated() || atomic) {
@@ -1720,6 +1722,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 lineWidth += block.getMaxWidth();
                 if (nowrap && !child.getStyle().isFloated()) {
                     nowrapWidth += block.getMinWidth();
+                    previousNowrap = block;
                     childMaxWidth = Math.max(childMaxWidth, block.getMinWidth());
                 }
                 // A negative margin elsewhere in the run can make it narrower than this box.
@@ -1733,12 +1736,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                     // Keep the individual minimum too, in case a change of white-space splits the run.
                     childMinWidth = Math.max(childMinWidth, iB.getMinWidth());
                     if (!iB.getText().isEmpty()) {
-                        if (trimmableIB != null && trimmableIB.getStyle().getWhitespace() == IdentValue.NOWRAP
-                                && InlineBoxing.canBreakBetweenNowrap(c, trimmableIB, iB)) {
+                        if (previousNowrap != null && InlineBoxing.canBreakBetweenNowrap(c, previousNowrap, iB)) {
                             childMinWidth = Math.max(childMinWidth, nowrapWidth);
                             childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
                             nowrapWidth = 0;
                         }
+                        previousNowrap = iB;
                         trimmableIB = iB;
                         trimmedLeadingSpace = lineWidth == 0;
                     }
