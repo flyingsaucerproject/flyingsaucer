@@ -82,6 +82,46 @@ class InlineBoundaryMinWidthTest {
         assertThat(cellWidth(cell)).as("the width of %s", cell).isCloseTo(cellWidth(plain) + 20, within(1));
     }
 
+    /** A nowrap run sets one minimum width, including the image in an icon and label (#795). */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "aaa <span>bbb</span>",
+            "aaa <b>bbb</b>",
+            "aaa <b>bbb</b> ",
+            "<b style='margin-right: -10px'>aaa<i>bbb</i></b>",
+            "<i>aaa</i><b> bbb </b>",
+            "aaa<span style='display: inline-block; width: 16px; height: 16px; white-space: normal'></span>bbb",
+            "<span style='padding: 0 5px'>aaa <span>bbb</span></span>",
+            "<span><img style='width: 16px; height: 16px' " +
+                    "src='data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='/></span><span>EL-17</span>",
+    })
+    void nowrapTextFitsTheNarrowestCell(String content) {
+        String cell = "<span style='white-space: nowrap'>" + content + "</span>";
+        BlockBox box = cellBox(cell, "");
+        assertThat(box.getChildCount()).isEqualTo(1);
+        assertThat(box.getContentWidth()).isEqualTo(box.getChild(0).getWidth());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "<br/>"})
+    void aBreakBetweenNowrapRunsStillSeparatesThem(String separator) {
+        String run = "<span style='white-space: nowrap'>aaa <span>bbb</span></span>";
+        assertThat(cellWidth(run + separator + run)).isEqualTo(cellWidth(run));
+    }
+
+    @Test
+    void aSpaceBeforeAForcedBreakStillFits() {
+        BlockBox box = cellBox("aaa <br/>bbb", "white-space: nowrap;");
+        assertThat(box.getContentWidth()).isGreaterThanOrEqualTo(box.getChild(0).getWidth());
+    }
+
+    @Test
+    void aChangeOfWhiteSpaceInsideAnInlineStillAllowsForItsEdges() {
+        String content = "<span style='white-space: nowrap; padding: 0 8px; border: 2px solid'>aaa " +
+                "<i style='white-space: normal'><span style='display: inline-block; width: 16px; height: 16px'></span></i>bbb</span>";
+        assertThat(cellWidth(content)).isGreaterThanOrEqualTo(cellWidth("aaa") + 20);
+    }
+
     private static int lines(String cell, String cellStyle) {
         return cellBox(cell, cellStyle).getChildCount();
     }

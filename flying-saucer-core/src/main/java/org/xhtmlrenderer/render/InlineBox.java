@@ -405,6 +405,22 @@ public class InlineBox implements Styleable {
             getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
     }
 
+    int nowrapTrailingSpaceWidth(LayoutContext c, boolean trimLeadingSpace) {
+        String text = getText(trimLeadingSpace);
+        if (!text.endsWith(" ")) {
+            return 0;
+        }
+        // A rounded text width minus a rounded space can differ from the width of the trimmed text.
+        return getTextWidth(c, text) - getTextWidth(c, text.substring(0, text.length() - 1));
+    }
+
+    /** The part of the nowrap run in this box, counting each inline edge only where it occurs. */
+    int nowrapWidth(LayoutContext c, int cbWidth) {
+        int left = isStartsHere() ? 0 : getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);
+        int right = isEndsHere() ? 0 : getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+        return _minWidth - left - right;
+    }
+
     public void calcMinMaxWidth(LayoutContext c, int cbWidth, boolean trimLeadingSpace) {
         if (! _minMaxCalculated) {
             IdentValue whitespace = getStyle().getWhitespace();
