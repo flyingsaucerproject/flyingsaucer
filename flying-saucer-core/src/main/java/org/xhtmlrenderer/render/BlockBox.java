@@ -1675,6 +1675,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         int lineWidth = 0;
 
         InlineBox trimmableIB = null;
+        // A nowrap run contributes one minimum width, including the inline blocks inside it (#795).
+        int nowrapWidth = 0;
+        boolean trimmedLeadingSpace = false;
 
         // The inline box whose last word the next text may continue, and the width of the word so far (#752)
         InlineBox openWordEnd = null;
@@ -1687,8 +1690,15 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 continue;
             }
 
-            if (child.getStyle().isFloated() || child.getStyle().isInlineBlock() ||
-                    child.getStyle().isInlineTable()) {
+            boolean atomic = child.getStyle().isInlineBlock() || child.getStyle().isInlineTable();
+            CalculatedStyle surrounding = atomic ? child.getStyle().getParent() : child.getStyle();
+            boolean nowrap = surrounding != null && surrounding.getWhitespace() == IdentValue.NOWRAP;
+            if (!nowrap && !child.getStyle().isFloated()) {
+                childMinWidth = Math.max(childMinWidth, nowrapWidth);
+                nowrapWidth = 0;
+            }
+
+            if (child.getStyle().isFloated() || atomic) {
                 if (child.getStyle().isFloated() && child.getStyle().isCleared()) {
                     if (trimmableIB != null) {
                         lineWidth -= trimmableIB.getTrailingSpaceWidth(c);
@@ -1706,7 +1716,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 BlockBox block = (BlockBox) child;
                 block.calcMinMaxWidth(c);
                 lineWidth += block.getMaxWidth();
-                if (block.getMinWidth() > childMinWidth) {
+                if (nowrap && !child.getStyle().isFloated()) {
+                    nowrapWidth += block.getMinWidth();
+                } else if (block.getMinWidth() > childMinWidth) {
                     childMinWidth = block.getMinWidth();
                 }
             } else { /* child.getStyle().isInline() */
@@ -1715,11 +1727,14 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
 
                 if (whitespace == IdentValue.NOWRAP) {
-                    lineWidth += textIndent + iB.getMaxWidth();
-                    if (iB.getMinWidth() > childMinWidth) {
-                        childMinWidth = iB.getMinWidth();
+                    // Keep the individual minimum too, in case a change of white-space splits the run.
+                    childMinWidth = Math.max(childMinWidth, iB.getMinWidth());
+                    nowrapWidth += iB.nowrapWidth(c, getContentWidth());
+                    if (!iB.getText().isEmpty()) {
+                        trimmableIB = iB;
+                        trimmedLeadingSpace = lineWidth == 0;
                     }
-                    trimmableIB = iB;
+                    lineWidth += textIndent + iB.getMaxWidth();
                     openWordEnd = null;
                     pendingStartWidth = 0;
                 } else if (whitespace == IdentValue.PRE) {
@@ -1811,8 +1826,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         }
 
         if (trimmableIB != null) {
-            lineWidth -= trimmableIB.getTrailingSpaceWidth(c);
+            int trailingSpace = trimmableIB.getStyle().getWhitespace() == IdentValue.NOWRAP ?
+                    trimmableIB.nowrapTrailingSpaceWidth(c, trimmedLeadingSpace) : trimmableIB.getTrailingSpaceWidth(c);
+            lineWidth -= trailingSpace;
+            nowrapWidth -= trailingSpace;
         }
+        childMinWidth = Math.max(childMinWidth, nowrapWidth);
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }
