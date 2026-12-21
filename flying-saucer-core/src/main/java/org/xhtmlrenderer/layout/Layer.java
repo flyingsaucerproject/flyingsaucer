@@ -352,12 +352,13 @@ public final class Layer {
     }
 
     /**
-     * A positioned non-root layer clips its absolute descendants by its overflow: it is their containing block.
-     * A static box with overflow has a layer too, but it is not their containing block and does not clip them.
+     * A positioned or transformed non-root layer clips its absolute descendants by its overflow: it is their
+     * containing block. A static box with overflow: auto or scroll has a layer too, but it is not their containing
+     * block and does not clip them.
      */
     private static boolean clipsDescendants(Layer layer) {
         CalculatedStyle style = layer.getMaster().getStyle();
-        return !layer.isRootLayer() && style != null && style.isPositioned()
+        return !layer.isRootLayer() && style != null && (style.isPositioned() || style.hasTransform())
                 && style.isOverflowApplies() && !style.isOverflowVisible();
     }
 

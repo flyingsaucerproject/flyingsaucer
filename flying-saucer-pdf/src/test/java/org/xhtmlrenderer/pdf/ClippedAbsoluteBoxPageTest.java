@@ -40,6 +40,12 @@ class ClippedAbsoluteBoxPageTest {
     }
 
     @Test
+    void transformedOverflowBlockClipsAbsoluteBox() {
+        assertThat(pages(html("overflow: hidden; transform: translate(0, 0)").replace("position: relative", "position: static")))
+                .isEqualTo(1);
+    }
+
+    @Test
     void unclippedAbsoluteBoxAddsPage() {
         assertThat(pages(html(""))).isEqualTo(2);
     }
