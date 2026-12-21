@@ -11,6 +11,7 @@ import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CalculatedStyle.Edge;
 import org.xhtmlrenderer.layout.breaker.BreakPoint;
 import org.xhtmlrenderer.layout.breaker.Breaker;
+import org.xhtmlrenderer.layout.breaker.Breaker.Continuation;
 import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.InlineBox;
 
@@ -32,9 +33,9 @@ import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
  * a box is glued to the text before it if the line breaking strategy finds no break point between the two.
  * <p>
  * An inline-block or an inline-table ends the text before it. The text after it is glued to it only where their
- * nearest common ancestor does not let the line wrap. A box out of the flow, or an inline box with no text, is
- * skipped. A text which may break between any two letters ({@code word-break: break-all}) is glued
- * to nothing, unless {@code white-space} does not let it wrap. The text after it is glued to it only where the
+ * nearest common ancestor does not let the line wrap. A box out of the flow is skipped. An empty inline box
+ * contributes its edges but no break point. A text which may break between any two letters ({@code word-break: break-all})
+ * is glued to nothing, unless {@code white-space} does not let it wrap. The text after it is glued to it only where the
  * boundary between them may not break.
  */
 final class InlineBoundaryBreaks {
@@ -70,25 +71,101 @@ final class InlineBoundaryBreaks {
         return lead(index).glued();
     }
 
-    /** The width of the text after the box at {@code index}, up to the next break point: the line may not end before it. */
+    /** A wrapper opened during lookahead. Its left edge belongs to its first glued child, or to its own text. */
+    private static final class Wrapper {
+        private final InlineBox box;
+        private boolean counted;
+
+        Wrapper(InlineBox box, boolean hasText) {
+            this.box = box;
+            counted = hasText; // lead() includes the opening text's left edge
+        }
+    }
+
+    /** The content after the box at {@code index}, up to the next break point. Its edges may cancel out. */
     @CheckReturnValue
-    int gluedWidthAfter(int index) {
+    Continuation gluedAfter(int index) {
         int width = 0;
-        for (int i = index + 1; i < content.size(); i++) {
-            Styleable child = content.get(i);
-            if (isTransparent(child)) {
-                continue;
-            }
-            Lead lead = lead(i);
-            if (!lead.glued()) {
-                break;
-            }
-            width += lead.width();
-            if (!lead.whole()) {
-                break;
+        boolean glued = false;
+        int previous = index;
+        // An absolutely positioned box has no text of its own.
+        if (!(content.get(index) instanceof InlineBox)) {
+            while (previous > 0 && isTransparent(content.get(previous))) {
+                previous--;
             }
         }
+        // Only text reserves the right edges of wrappers already open at index.
+        boolean atomic = content.get(index) instanceof BlockBox && !isTransparent(content.get(index));
+        List<Wrapper> wrappers = new ArrayList<>();
+        for (int i = index + 1; i < content.size(); i++) {
+            Styleable child = content.get(i);
+            if (!(child instanceof InlineBox box)) {
+                if (isTransparent(child)) {
+                    continue;
+                }
+                break;
+            }
+            boolean empty = text(box).isEmpty();
+            if (!empty) {
+                Lead lead = lead(i);
+                if (!lead.glued()) {
+                    break;
+                }
+                glued = true;
+                width += lead.width() + uncountedLeftEdges(wrappers);
+                if (!lead.whole()) {
+                    break;
+                }
+                previous = i;
+            } else if (box.isStartsHere() && box.isEndsHere() && endsInWord(previous)) {
+                glued = true;
+                width += emptyWidth(box) + uncountedLeftEdges(wrappers);
+            }
+            if (box.isStartsHere() && !box.isEndsHere()) {
+                wrappers.add(new Wrapper(box, !empty));
+            } else if (box.isEndsHere() && !box.isStartsHere()) {
+                // Closing text includes the right edge in its lead. Empty closures do not.
+                boolean countRight = wrappers.isEmpty() ? atomic : wrappers.removeLast().counted;
+                if (empty && countRight && endsInWord(previous)) {
+                    glued = true;
+                    width += box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+                }
+            }
+        }
+        return glued ? new Continuation(true, width) : Continuation.NONE;
+    }
+
+    private int uncountedLeftEdges(List<Wrapper> wrappers) {
+        int width = 0;
+        for (int i = wrappers.size() - 1; i >= 0; i--) {
+            Wrapper wrapper = wrappers.get(i);
+            if (wrapper.counted) {
+                break;
+            }
+            wrapper.counted = true;
+            width += wrapper.box.getStyle().getMarginBorderPadding(c, cbWidth, Edge.LEFT);
+        }
         return width;
+    }
+
+    private int emptyWidth(InlineBox box) {
+        CalculatedStyle style = box.getStyle();
+        return style.getMarginBorderPadding(c, cbWidth, Edge.LEFT)
+                + style.getMarginBorderPadding(c, cbWidth, Edge.RIGHT);
+    }
+
+    /** An empty box after a space that collapses or hangs does not continue the word. */
+    private boolean endsInWord(int index) {
+        if (!(content.get(index) instanceof InlineBox box)) {
+            return !isTransparent(content.get(index));
+        }
+        String text = text(box);
+        int end = text.length();
+        if (end == 0 || text.charAt(end - 1) == WhitespaceStripper.EOLC) {
+            return false;
+        }
+        return box.getStyle().getWhitespace() == IdentValue.PRE
+                || visibleEnd(text, end - 1, end, collapsesSpaces(box.getStyle()), edgeAfterText(index)) == end;
     }
 
     /**
