@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -11,6 +12,8 @@ import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.extend.AttributeResolver;
 import org.xhtmlrenderer.css.extend.lib.DOMTreeResolver;
 import org.xhtmlrenderer.css.newmatch.Selector;
+import org.xhtmlrenderer.css.sheet.MediaRule;
+import org.xhtmlrenderer.css.sheet.PageRule;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.sheet.Ruleset;
 import org.xhtmlrenderer.css.sheet.Stylesheet;
@@ -110,6 +113,45 @@ class CSSParserTest {
                 .valueByName(CSSName.SRC)
                 .asString();
         assertThat(src).isEqualTo("/assets/fonts/MyFont.ttf");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "@keyframes spin { from { opacity: 0; } to { opacity: 1; } }",
+        "@supports (display: grid) { p { color: red; } }",
+        "@layer base, components;",
+    })
+    void unknownAtRuleDoesNotDropTheNextRule(String unknownAtRule) throws IOException {
+        Stylesheet page = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @page { size: A4 landscape; }"));
+        assertThat(page.getContents()).hasSize(1).hasOnlyElementsOfType(PageRule.class);
+
+        Stylesheet media = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @media print { p { color: blue; } }"));
+        assertThat(media.getContents()).hasSize(1).hasOnlyElementsOfType(MediaRule.class);
+
+        Stylesheet fontFace = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @font-face { font-family: 'MyFont'; }"));
+        assertThat(fontFace.getFontFaceRules()).hasSize(1);
+
+        Stylesheet ruleset = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " p { color: blue; }"));
+        assertThat(ruleset.getContents()).hasSize(1).hasOnlyElementsOfType(Ruleset.class);
+
+        assertThat(errors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
+        errors.clear();
+    }
+
+    @Test
+    void severalUnknownAtRulesInARow() throws IOException {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
+            @layer base;
+            @-webkit-keyframes spin { to { opacity: 1; } }
+            @keyframes spin { to { opacity: 1; } }
+            @page { margin: 1cm; }
+            p { color: blue; }
+            @keyframes last { to { opacity: 1; } }
+            """));
+        assertThat(stylesheet.getContents()).hasExactlyElementsOfTypes(PageRule.class, Ruleset.class);
+
+        assertThat(errors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
+        errors.clear();
     }
 
     @Test
