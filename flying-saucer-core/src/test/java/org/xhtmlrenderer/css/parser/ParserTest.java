@@ -53,7 +53,7 @@ public class ParserTest {
             log.trace(" Parsing #{} took {} ms", i, end - start);
             total += end - start;
 
-            assertThat(stylesheet.getContents()).hasSize(count);
+            assertThat(stylesheet.contents()).hasSize(count);
         }
         log.info("Average {} ms", total / 40);
 
@@ -65,7 +65,7 @@ public class ParserTest {
             long end = System.currentTimeMillis();
             log.trace("Parsing #{} took {} ms", i, end - start);
             total += end - start;
-            assertThat(stylesheet.getContents()).hasSize(count);
+            assertThat(stylesheet.contents()).hasSize(count);
         }
         log.info("Average {} ms", total / 10);
 
@@ -78,7 +78,7 @@ public class ParserTest {
                 Stylesheet stylesheet = p.parseStylesheet(null, USER_AGENT, new StringReader(test));
                 assertThat(stylesheet.getURI()).isNull();
                 assertThat(stylesheet.getOrigin()).isEqualTo(USER_AGENT);
-                assertThat(stylesheet.getContents()).hasSize(1);
+                assertThat(stylesheet.contents()).hasSize(1);
             }
             long end = System.currentTimeMillis();
             log.trace("Parsing #{} took {} ms", i, end - start);
@@ -92,11 +92,11 @@ public class ParserTest {
         CSSParser p = new CSSParser(errorHandler);
 
         Stylesheet stylesheet = p.parseStylesheet(null, USER_AGENT, new StringReader(test));
-        assertThat(stylesheet.getContents()).hasSize(1);
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
-        org.assertj.core.api.Assertions.assertThat(ruleset.getFSSelectors()).hasSize(1);
+        assertThat(stylesheet.contents()).hasSize(1);
+        Ruleset ruleset = stylesheet.content(0);
+        assertThat(ruleset.getFSSelectors()).hasSize(1);
         assertThat(ruleset.getFSSelectors().get(0)).isInstanceOf(Selector.class);
-        org.assertj.core.api.Assertions.assertThat(ruleset.getPropertyDeclarations()).hasSize(1);
+        assertThat(ruleset.getPropertyDeclarations()).hasSize(1);
         PropertyDeclaration propertyDeclaration = ruleset.getPropertyDeclarations().get(0);
         assertThat(propertyDeclaration.getPropertyName()).isEqualTo("background-image");
         assertThat(propertyDeclaration.getCSSName()).hasToString("background-image");

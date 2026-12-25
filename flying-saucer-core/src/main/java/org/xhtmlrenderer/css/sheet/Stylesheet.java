@@ -24,6 +24,8 @@ import org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin;
 import java.util.ArrayList;
 import java.util.List;
 
+import static java.util.stream.Collectors.toUnmodifiableList;
+
 
 /**
  * A representation of a CSS style sheet. A Stylesheet has the sheet's rules in
@@ -45,7 +47,7 @@ public class Stylesheet implements RulesetContainer {
 
     private final List<FontFaceRule> _fontFaceRules = new ArrayList<>();
     private final List<StylesheetInfo> _importRules = new ArrayList<>();
-    private final List<Object> _contents = new ArrayList<>();
+    private final List<StylesheetContent> _contents = new ArrayList<>();
 
     /**
      * Creates a new instance of Stylesheet
@@ -87,8 +89,21 @@ public class Stylesheet implements RulesetContainer {
         _contents.add(rule);
     }
 
+    /**
+     * @deprecated use {@link #contents()} or {@link #content(int)} instead
+     */
+    @Deprecated
     public List<Object> getContents() {
+        return _contents.stream().collect(toUnmodifiableList());
+    }
+
+    public List<StylesheetContent> contents() {
         return _contents;
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T extends StylesheetContent> T content(int index) {
+        return (T) _contents.get(index);
     }
 
     public void addImportRule(StylesheetInfo info) {
