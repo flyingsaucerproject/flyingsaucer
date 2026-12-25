@@ -138,6 +138,22 @@ class InlineBoundaryMinWidthTest {
     }
 
     @Test
+    void anAtomMayWrapFromTheNextSpanWhoseAtomIsGluedToText() {
+        String atom = "<span style='display: inline-block; width: 100px; height: 10px'></span>";
+        String nowrap = "<span style='white-space: nowrap'>";
+        String content = nowrap + atom + "</span>" + nowrap + atom + "bbb</span>";
+        assertThat(cellWidth(content)).isEqualTo(cellWidth(nowrap + atom + "bbb</span>"));
+    }
+
+    @Test
+    void paddingAfterAnAtomStaysWithItAndDoesNotGlueTheNextSpan() {
+        String atom = "<span style='display: inline-block; width: 100px; height: 10px'></span>";
+        String nowrap = "<span style='white-space: nowrap'>";
+        String content = nowrap + "<i style='padding-right: 20px'>" + atom + "</i></span>" + nowrap + atom + "</span>";
+        assertThat(cellWidth(content)).isEqualTo(120);
+    }
+
+    @Test
     void openingPaddingAfterABreakableNowrapTextBelongsToTheFollowingRun() {
         String first = "<span style='white-space: nowrap'>a-</span>";
         String second = "<span style='white-space: nowrap; padding-left: 20px'><b>b</b></span>";
