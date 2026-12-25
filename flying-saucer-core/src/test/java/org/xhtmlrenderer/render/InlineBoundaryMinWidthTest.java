@@ -129,6 +129,40 @@ class InlineBoundaryMinWidthTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"inline-block", "inline-table"})
+    void atomsThatMayWrapBetweenEachOtherDoNotGlueToFollowingNowrapText(String display) {
+        String atom = "<span style='white-space: nowrap'><span style='display: " + display +
+                "; width: 100px; height: 10px'></span></span>";
+        String text = "<span style='white-space: nowrap'>bbb</span>";
+        assertThat(cellWidth(atom + atom + text)).isEqualTo(100);
+        assertThat(cellWidth(atom + atom + atom + text)).isEqualTo(100);
+    }
+
+    @Test
+    void openingPaddingAfterABreakableNowrapTextBelongsToTheFollowingRun() {
+        String first = "<span style='white-space: nowrap'>a-</span>";
+        String second = "<span style='white-space: nowrap; padding-left: 20px'><b>b</b></span>";
+        assertThat(cellWidth(first + second)).isEqualTo(cellWidth(second));
+
+        String atom = "<span style='white-space: nowrap'><span style='display: inline-block; " +
+                "width: 100px; height: 10px'></span></span>";
+        String nested = "<span style='white-space: nowrap'><span style='padding-left: 20px'><b>bbb</b></span></span>";
+        assertThat(cellWidth(atom + nested)).isEqualTo(100);
+        assertThat(cellWidth(atom + atom + nested)).isEqualTo(100);
+
+        String normal = "<span style='white-space: normal'>ccc</span>";
+        String nowrapText = "<span style='white-space: nowrap'>aaa</span>";
+        assertThat(cellWidth(atom + atom + normal)).isEqualTo(100);
+        assertThat(cellWidth(nowrapText + atom + atom)).isEqualTo(cellWidth(nowrapText + atom));
+
+        String glued = "<span style='white-space: nowrap'>aaa" +
+                "<span style='display: inline-block; width: 16px; height: 16px'></span></span>";
+        String smallerAtom = "<span style='white-space: nowrap'><span style='display: inline-block; " +
+                "width: 30px; height: 10px'></span></span>";
+        assertThat(cellWidth(glued + smallerAtom)).isEqualTo(cellWidth(glued));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inline-block", "inline-table"})
     void atomicBoxesInSeparateNowrapSpansMayWrap(String display) {
         String span = "<span style='white-space: nowrap'><span style='display: " + display +
                 "; width: 100px; height: 10px'></span></span>";
