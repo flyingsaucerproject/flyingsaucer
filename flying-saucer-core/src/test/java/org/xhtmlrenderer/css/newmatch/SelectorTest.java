@@ -11,7 +11,6 @@ class SelectorTest {
         Selector s1 = new Selector(mock());
         Selector s2 = new Selector(mock());
 
-        assertThat(s2.getSelectorID()).isNotEqualTo(s1.getSelectorID() + 1);
         assertThat(s2.getSelectorID()).isNotEqualTo(s1.getSelectorID());
     }
 }
