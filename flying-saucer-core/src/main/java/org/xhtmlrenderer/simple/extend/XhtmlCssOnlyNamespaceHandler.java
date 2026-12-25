@@ -54,7 +54,7 @@ public class XhtmlCssOnlyNamespaceHandler extends NoNamespaceHandler {
     private static final String NAMESPACE = "http://www.w3.org/1999/xhtml";
 
     @Nullable
-    private static volatile StylesheetInfo _defaultStylesheet;
+    private static volatile StylesheetInfo _defaultStylesheet = null;
     private static final AtomicLong inlineCssCounter = new AtomicLong();
 
     /**
