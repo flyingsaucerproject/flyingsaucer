@@ -41,6 +41,7 @@ import org.xhtmlrenderer.layout.BoxBuilder;
 import org.xhtmlrenderer.layout.BreakAtLineContext;
 import org.xhtmlrenderer.layout.CounterFunction;
 import org.xhtmlrenderer.layout.FloatManager;
+import org.xhtmlrenderer.layout.InlineBoundaryBreaks;
 import org.xhtmlrenderer.layout.InlineBoxing;
 import org.xhtmlrenderer.layout.InlinePaintable;
 import org.xhtmlrenderer.layout.LayoutContext;
@@ -123,6 +124,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
 
     private int _minWidth;
     private int _maxWidth;
+    private int @Nullable [] nowrapSegments;
     private boolean _minMaxCalculated;
 
     private boolean _dimensionsCalculated;
@@ -1111,6 +1113,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
 
     public final void setInlineContent(List<Styleable> inlineContent) {
         _inlineContent = inlineContent;
+        nowrapSegments = null;
 
         for (Styleable child : inlineContent) {
             if (child instanceof Box childBox) {
@@ -1675,9 +1678,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         int lineWidth = 0;
 
         InlineBox trimmableIB = null;
+        nowrapSegments = null;
         NowrapRun run = new NowrapRun();
-        run.hasPrefix = textIndent != 0;
-        run.onlyAtoms = textIndent == 0;
         boolean trimmedLeadingSpace = false;
 
         // The inline box whose last word the next text may continue, and the width of the word so far (#752)
@@ -1686,7 +1688,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         // The margin, border and padding of the elements starting before the next text, which go with its first word
         int pendingStartWidth = 0;
 
-        for (Styleable child : _inlineContent) {
+        for (int index = 0; index < _inlineContent.size(); index++) {
+            Styleable child = _inlineContent.get(index);
             if (child.getStyle().isAbsolute() || child.getStyle().isFixed() || child.getStyle().isRunning()) {
                 continue;
             }
@@ -1694,12 +1697,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             boolean atomic = child.getStyle().isInlineBlock() || child.getStyle().isInlineTable();
             CalculatedStyle surrounding = atomic ? child.getStyle().getParent() : child.getStyle();
             boolean nowrap = surrounding != null && surrounding.getWhitespace() == IdentValue.NOWRAP;
-            if (child.getStyle().isFloated()) {
-                run.onlyAtoms = false;
-                run.hasPrefix = true;
-            } else if (!nowrap) {
-                run.endBeforeWrap();
-                run.hasPrefix = true;
+            if (!nowrap && atomic && !child.getStyle().isFloated()) {
+                run.finish();
             }
 
             if (child.getStyle().isFloated() || atomic) {
@@ -1714,6 +1713,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 }
                 trimmableIB = null;
                 if (!child.getStyle().isFloated()) {
+                    if (nowrap) {
+                        run.openingEdges += pendingStartWidth;
+                    }
                     openWordEnd = null;
                     pendingStartWidth = 0;
                 }
@@ -1721,7 +1723,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 block.calcMinMaxWidth(c);
                 lineWidth += block.getMaxWidth();
                 if (nowrap && !child.getStyle().isFloated()) {
-                    run.addAtom(c, block);
+                    run.add(c, index, block, block.getMinWidth());
+                    childMaxWidth = Math.max(childMaxWidth, block.getMinWidth());
                 }
                 // A negative margin elsewhere in the run can make it narrower than this box.
                 childMinWidth = Math.max(childMinWidth, block.getMinWidth());
@@ -1730,19 +1733,29 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 IdentValue whitespace = iB.getStyle().getWhitespace();
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
 
-                if (whitespace != IdentValue.NOWRAP && !iB.hasWords()) {
-                    run.onlyAtoms = false;
+                if (whitespace != IdentValue.NOWRAP) {
+                    run.finishBefore(c, index, iB);
                 }
                 if (whitespace == IdentValue.NOWRAP) {
                     // A change of white-space can split a run, so keep each box's own minimum too.
                     childMinWidth = Math.max(childMinWidth, iB.getMinWidth());
-                    run.addInline(c, iB, getContentWidth());
-                    if (!iB.getText().isEmpty()) {
+                    run.openingEdges += pendingStartWidth;
+                    if (openWordEnd != null && !iB.getText().isEmpty() &&
+                            !InlineBoxing.canBreakBetweenNowrap(c, openWordEnd, iB)) {
+                        run.laidOutPrefix += openWordWidth;
+                    }
+                    int width = iB.nowrapWidth(c, getContentWidth());
+                    if (iB.getText().isEmpty()) {
+                        run.addEdge(iB, width);
+                    } else {
+                        run.add(c, index, iB, width);
                         trimmableIB = iB;
                         trimmedLeadingSpace = lineWidth == 0;
                     }
                     lineWidth += textIndent + iB.getMaxWidth();
-                    openWordEnd = null;
+                    if (!iB.getText().isEmpty()) {
+                        openWordEnd = null;
+                    }
                     pendingStartWidth = 0;
                 } else if (whitespace == IdentValue.PRE) {
                     if (trimmableIB != null) {
@@ -1839,11 +1852,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             lineWidth -= trailingSpace;
             if (nowrap) {
                 run.width -= trailingSpace;
+                run.preferred -= trailingSpace;
             }
         }
         run.finish();
         childMinWidth = Math.max(childMinWidth, run.minimum);
-        childMaxWidth = Math.max(childMaxWidth, run.maximum);
+        childMaxWidth = Math.max(childMaxWidth, Math.max(run.minimum, run.maximum));
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }
@@ -1856,85 +1870,78 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         _maxWidth += childMaxWidth;
     }
 
-    /** Track the minimum and preferred widths across nowrap inline boxes (#795). */
-    private static final class NowrapRun {
+    /** Measure each unbreakable run once, using the same boundaries as line layout (#795). */
+    private final class NowrapRun {
         private @Nullable Styleable previous;
         private int width;
-        private int pendingEdges;
-        private int breakWidth;
-        private boolean onlyAtoms = true;
-        private boolean hasPrefix;
-        private boolean hasTextPrefix;
-        private boolean useBreak;
+        // Text before this segment can continue its first word, but has already used space on the line.
+        private int laidOutPrefix;
+        private int openingEdges;
+        private @Nullable InlineBoundaryBreaks boundaries;
+        private int last;
+        private int start;
+        private boolean hasAtom;
         private int minimum;
+        private int preferred;
         private int maximum;
 
-        void addAtom(LayoutContext c, BlockBox atom) {
-            int atomWidth = atom.getMinWidth();
-            if (previous instanceof InlineBox) {
-                hasTextPrefix = true;
+        void addEdge(InlineBox box, int edgeWidth) {
+            // Closing edges stay with the preceding content. Opening edges follow the next box across a break.
+            preferred += edgeWidth;
+            if (!box.isEndsHere()) {
+                openingEdges += edgeWidth;
+            } else {
+                width += edgeWidth;
             }
-            if (previous != null && InlineBoxing.canBreakBetweenNowrap(c, previous, atom)) {
-                minimum = Math.max(minimum, hasTextPrefix ? width : width - breakWidth);
-                breakWidth = width;
-                useBreak |= hasTextPrefix || width > atomWidth;
-            } else if (previous != null) {
-                onlyAtoms = false;
-            }
-            append(atomWidth);
-            previous = atom;
-            maximum = Math.max(maximum, atomWidth);
         }
 
-        void addInline(LayoutContext c, InlineBox box, int contentWidth) {
-            int boxWidth = box.nowrapWidth(c, contentWidth);
-            if (!box.getText().isEmpty() || boxWidth != 0 || box.getMinWidth() != 0) {
-                onlyAtoms = false;
+        void add(LayoutContext c, int index, Styleable box, int boxWidth) {
+            if (previous != null && InlineBoxing.canBreakBetweenNowrap(c, previous, box)) {
+                recordWidth();
             }
-            if (box.getText().isEmpty() && boxWidth != 0) {
-                pendingEdges += boxWidth;
-                return;
+            if (previous == null) {
+                start = index;
             }
-            if (!box.getText().isEmpty()) {
-                if (previous != null && InlineBoxing.canBreakBetweenNowrap(c, previous, box)) {
-                    // Opening edges are part of the next run, even when a break separates the two.
-                    recordWidth(true);
-                } else if (breakWidth != 0) {
-                    useBreak = true;
+            hasAtom |= box instanceof BlockBox;
+            preferred += boxWidth;
+            width += openingEdges + boxWidth;
+            openingEdges = 0;
+            previous = box;
+            last = index;
+        }
+
+        void finishBefore(LayoutContext c, int index, InlineBox next) {
+            // A normal suffix can continue the last word through several inline boxes.
+            // The edges before index already belong to the measured segment.
+            if (previous != null && next.getStyle().getWhitespace() == IdentValue.NORMAL) {
+                if (boundaries == null) {
+                    boundaries = new InlineBoundaryBreaks(c, _inlineContent, getContentWidth());
                 }
-                previous = box;
+                width += boundaries.continuationWidth(last, index);
             }
-            append(boxWidth);
-        }
-
-        private void append(int boxWidth) {
-            width += pendingEdges + boxWidth;
-            pendingEdges = 0;
-        }
-
-        void endBeforeWrap() {
-            append(0);
-            recordWidth(true);
+            finish();
         }
 
         void finish() {
-            append(0);
-            // A final atom without a tail already contributes its full minimum on its own.
-            // Its width relative to the preceding padded run does not affect the break.
-            if (previous instanceof BlockBox atom && (onlyAtoms || !hasPrefix) && width - breakWidth == atom.getMinWidth()) {
-                useBreak = true;
-            }
-            recordWidth(useBreak);
+            maximum = Math.max(maximum, preferred);
+            preferred = 0;
+            width += openingEdges;
+            openingEdges = 0;
+            recordWidth();
         }
 
-        private void recordWidth(boolean split) {
-            minimum = Math.max(minimum, split ? width - breakWidth : width);
-            maximum = Math.max(maximum, width);
-            width = 0;
-            breakWidth = 0;
+        private void recordWidth() {
+            if (hasAtom) {
+                if (nowrapSegments == null) {
+                    nowrapSegments = new int[_inlineContent.size()];
+                }
+                nowrapSegments[start] = width;
+                hasAtom = false;
+            }
             previous = null;
-            hasTextPrefix = false;
-            useBreak = false;
+            minimum = Math.max(minimum, laidOutPrefix + width);
+            laidOutPrefix = 0;
+            width = 0;
         }
     }
 
@@ -1963,6 +1970,11 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
 
     protected void setMaxWidth(int maxWidth) {
         _maxWidth = maxWidth;
+    }
+
+    /** Width to reserve at the start of an unbreakable segment containing an inline block or table. */
+    public int getNowrapSegmentWidth(int index) {
+        return nowrapSegments == null ? 0 : nowrapSegments[index];
     }
 
     public int getMinWidth() {

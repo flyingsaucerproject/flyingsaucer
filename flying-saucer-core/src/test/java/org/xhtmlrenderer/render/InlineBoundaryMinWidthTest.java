@@ -137,6 +137,59 @@ class InlineBoundaryMinWidthTest {
         assertThat(cellWidth(atom + atom + atom + text)).isEqualTo(100);
     }
 
+    private static final String ATOM = "<span style='display: inline-block; width: 100px; height: 10px'></span>";
+    private static final String NOWRAP = "<span style='white-space: nowrap'>";
+
+    @ParameterizedTest
+    @CsvSource({"left, 100, 120", "right, 150, 170"})
+    void paddingOnTheSecondAtomStaysWithIt(String side, int atomWidth, int expected) {
+        String atom = "<span style='display: inline-block; width: %dpx; height: 10px'></span>".formatted(atomWidth);
+        String padded = NOWRAP + "<i style='padding-" + side + ": 20px'>" + atom + "</i></span>";
+        assertThat(cellWidth(NOWRAP + ATOM + "</span>" + padded)).isEqualTo(expected);
+    }
+
+    @Test
+    void anAtomBetweenTwoSpansWithAtomsGluedToTextMayWrapOnBothSides() {
+        String glued = NOWRAP + ATOM + "bbb</span>";
+        assertThat(cellWidth(glued + NOWRAP + ATOM + "</span>" + glued)).isEqualTo(cellWidth(glued));
+    }
+
+    @Test
+    void aNowrapSegmentStartingWithTextMovesTogetherWithItsAtom() {
+        String small = NOWRAP + "<span style='display: inline-block; width: 20px; height: 10px'></span></span>";
+        String middle = NOWRAP + "bbb" + ATOM + "ccc</span>";
+        BlockBox box = cellBox(small + middle + small, "text-align: right;");
+        assertThat(box.getContentWidth()).isEqualTo(cellWidth(middle));
+        assertThat(box.getChildCount()).isEqualTo(3);
+        assertThat(box.getChild(1).getWidth()).isEqualTo(box.getContentWidth());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bbb", "<span>bbb</span>"})
+    void aWordContinuingIntoNowrapDoesNotReserveItsPrefixTwice(String continuation) {
+        String content = "abc" + NOWRAP + continuation + ATOM + "</span>";
+        BlockBox box = cellBox(content, "");
+        assertThat(box.getChildCount()).isEqualTo(1);
+        assertThat(box.getContentWidth()).isEqualTo(box.getChild(0).getWidth());
+    }
+
+    @Test
+    void aWordContinuingIntoNowrapMovesTogetherWithItsAtom() {
+        String word = "abc" + NOWRAP + "bbb" + ATOM + "</span>";
+        BlockBox box = cellBox("a " + word, "");
+        assertThat(box.getChildCount()).isEqualTo(2);
+        assertThat(box.getChild(1).getWidth()).isEqualTo(cellWidth(word));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "abc xyz", "<span>ab</span>c", "<i></i>abc", "<span style='padding-right: 14px'></span>"})
+    void aNormalSuffixCanContinueTheLastNowrapSegment(String suffix) {
+        String first = NOWRAP + "aaa</span>";
+        String second = NOWRAP + ATOM + "bbb</span>";
+        BlockBox box = cellBox(first + second + suffix, "text-align: right;");
+        assertThat(box.getChild(1).getWidth()).isEqualTo(box.getContentWidth());
+    }
+
     @Test
     void anAtomMayWrapFromTheNextSpanWhoseAtomIsGluedToText() {
         String atom = "<span style='display: inline-block; width: 100px; height: 10px'></span>";

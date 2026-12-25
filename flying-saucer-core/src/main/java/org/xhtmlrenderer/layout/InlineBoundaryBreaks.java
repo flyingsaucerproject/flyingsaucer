@@ -38,7 +38,7 @@ import static org.xhtmlrenderer.layout.TextUtil.visibleEnd;
  * is glued to nothing, unless {@code white-space} does not let it wrap. The text after it is glued to it only where the
  * boundary between them may not break.
  */
-final class InlineBoundaryBreaks {
+public final class InlineBoundaryBreaks {
     private final LayoutContext c;
     private final List<Styleable> content;
     private final int cbWidth;
@@ -57,7 +57,7 @@ final class InlineBoundaryBreaks {
         private static final Lead NOT_GLUED = new Lead(false, 0, false);
     }
 
-    InlineBoundaryBreaks(LayoutContext c, List<Styleable> content, int cbWidth) {
+    public InlineBoundaryBreaks(LayoutContext c, List<Styleable> content, int cbWidth) {
         this.c = c;
         this.content = content;
         this.cbWidth = cbWidth;
@@ -85,6 +85,20 @@ final class InlineBoundaryBreaks {
     /** The content after the box at {@code index}, up to the next break point. Its edges may cancel out. */
     @CheckReturnValue
     Continuation gluedAfter(int index) {
+        return gluedAfter(index, null);
+    }
+
+    /** The width of the continuation of index, skipping edges already measured before from. */
+    @CheckReturnValue
+    public int continuationWidth(int index, int from) {
+        return gluedAfter(index, from, null).width();
+    }
+
+    Continuation gluedAfter(int index, @Nullable BlockBox container) {
+        return gluedAfter(index, index + 1, container);
+    }
+
+    private Continuation gluedAfter(int index, int from, @Nullable BlockBox container) {
         int width = 0;
         boolean glued = false;
         int previous = index;
@@ -97,7 +111,7 @@ final class InlineBoundaryBreaks {
         // Only text reserves the right edges of wrappers already open at index.
         boolean atomic = content.get(index) instanceof BlockBox && !isTransparent(content.get(index));
         List<Wrapper> wrappers = new ArrayList<>();
-        for (int i = index + 1; i < content.size(); i++) {
+        for (int i = from; i < content.size(); i++) {
             Styleable child = content.get(i);
             if (!(child instanceof InlineBox box)) {
                 if (isTransparent(child)) {
@@ -110,6 +124,11 @@ final class InlineBoundaryBreaks {
                 Lead lead = lead(i);
                 if (!lead.glued()) {
                     break;
+                }
+                // A word can continue into a nowrap segment that also contains an inline block.
+                int segment = container == null ? 0 : container.getNowrapSegmentWidth(i);
+                if (segment > 0) {
+                    return new Continuation(true, width + segment);
                 }
                 glued = true;
                 width += lead.width() + uncountedLeftEdges(wrappers);
@@ -298,6 +317,9 @@ final class InlineBoundaryBreaks {
     static boolean canBreakBetweenNowrap(LayoutContext c, Styleable previous, Styleable box) {
         if (previous instanceof BlockBox atomic) {
             return mayBreakAfter(c, atomic, box);
+        }
+        if (previous instanceof InlineBox text && box instanceof BlockBox atomic) {
+            return mayBreakAfter(c, atomic, text);
         }
         if (previous instanceof InlineBox left && box instanceof InlineBox right) {
             String before = text(left);
