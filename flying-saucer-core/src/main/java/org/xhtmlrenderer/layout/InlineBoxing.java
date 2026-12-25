@@ -104,6 +104,7 @@ public final class InlineBoxing {
 
         CalculatedStyle parentStyle = box.getStyle();
         int indent = (int) parentStyle.getFloatPropertyProportionalWidth(CSSName.TEXT_INDENT, maxAvailableWidth, c);
+        LineBox indentedLine = currentLine;
         remainingWidth -= indent;
         contentStart += indent;
 
@@ -136,6 +137,14 @@ public final class InlineBoxing {
 
         for (int index = 0; index < inlineContent.size(); index++) {
             Styleable node = inlineContent.get(index);
+            int segmentWidth = box.getNowrapSegmentWidth(index);
+            // A hanging indent does not make the line itself wider.
+            int available = currentLine == indentedLine ? remainingWidth + Math.min(0, indent) : remainingWidth;
+            if (segmentWidth > 0 && currentLine.isContainsContent() && segmentWidth > available) {
+                currentLine = lines.breakLine(currentLine);
+                currentIB = addOpenInlineBoxes(c, currentLine, openInlineBoxes, maxAvailableWidth, iBMap);
+                remainingWidth = availableWidth(c, currentLine, maxAvailableWidth);
+            }
             if (node.getStyle().isInline()) {
                 InlineBox iB = (InlineBox) node;
                 boolean startsGlued = boundaryBreaks.startsGlued(index);
@@ -176,7 +185,7 @@ public final class InlineBoxing {
 
                 String master = iB.isDynamicFunction() ?
                         iB.getContentFunction().getLayoutReplacementText() : iB.getText();
-                Continuation continuation = master.isEmpty() ? Continuation.NONE : boundaryBreaks.gluedAfter(index);
+                Continuation continuation = master.isEmpty() ? Continuation.NONE : boundaryBreaks.gluedAfter(index, box);
                 LineBreakContext lbContext = new LineBreakContext(master, iB.getTextNode(),
                         boundaryBreaks.edgeAfterText(index));
                 // The rest of the word after a ::first-letter on the same line continues it
@@ -348,6 +357,16 @@ public final class InlineBoxing {
 
                         child.reset(c);
                         layoutInlineBlockContent(c, box, child, initialY);
+                    }
+
+                    // As for unbreakable text, move below a float if the first atom cannot fit beside it.
+                    if (segmentWidth > 0 && segmentWidth > remainingWidth && !currentLine.isContainsContent()) {
+                        int delta = c.getBlockFormattingContext().getNextLineBoxDelta(c, currentLine, maxAvailableWidth);
+                        if (delta > 0) {
+                            currentLine.setY(currentLine.getY() + delta);
+                            currentLine.calcCanvasLocation();
+                            remainingWidth = availableWidth(c, currentLine, maxAvailableWidth);
+                        }
                     }
 
                     if (currentIB == null) {
