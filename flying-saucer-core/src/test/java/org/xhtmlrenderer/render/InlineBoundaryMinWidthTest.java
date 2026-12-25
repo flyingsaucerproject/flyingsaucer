@@ -145,12 +145,14 @@ class InlineBoundaryMinWidthTest {
         assertThat(cellWidth(content)).isEqualTo(cellWidth(nowrap + atom + "bbb</span>"));
     }
 
-    @Test
-    void paddingAfterAnAtomStaysWithItAndDoesNotGlueTheNextSpan() {
-        String atom = "<span style='display: inline-block; width: 100px; height: 10px'></span>";
+    @ParameterizedTest
+    @ValueSource(ints = {100, 120, 150})
+    void paddingAfterAnAtomStaysWithItAndDoesNotGlueTheNextSpan(int nextWidth) {
+        String atom = "<span style='display: inline-block; width: %dpx; height: 10px'></span>";
         String nowrap = "<span style='white-space: nowrap'>";
-        String content = nowrap + "<i style='padding-right: 20px'>" + atom + "</i></span>" + nowrap + atom + "</span>";
-        assertThat(cellWidth(content)).isEqualTo(120);
+        String first = nowrap + "<i style='padding-right: 20px'>" + atom.formatted(100) + "</i></span>";
+        String second = nowrap + atom.formatted(nextWidth) + "</span>";
+        assertThat(cellWidth(first + second)).isEqualTo(Math.max(120, nextWidth));
     }
 
     @Test
