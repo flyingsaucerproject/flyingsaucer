@@ -1677,6 +1677,13 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         InlineBox trimmableIB = null;
         // A nowrap run contributes one minimum width, including the inline blocks inside it (#795).
         int nowrapWidth = 0;
+        // A break between independent atomic boxes is only applied when following nowrap text arrives. This keeps
+        // trailing inline edges with the atomic run that owns them.
+        int nowrapBreakWidth = 0;
+        boolean atomicRunAfterText = false;
+        boolean atomicRunHasUnbreakablePrefix = false;
+        int atomicPrefixWidth = 0;
+        int pendingNowrapEdgeWidth = 0;
         Styleable previousNowrap = null;
         boolean onlyIndependentAtoms = textIndent == 0;
         boolean trimmedLeadingSpace = false;
@@ -1699,10 +1706,17 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 onlyIndependentAtoms = false;
             }
             if (!nowrap && !child.getStyle().isFloated()) {
-                childMinWidth = Math.max(childMinWidth, nowrapWidth);
+                nowrapWidth += pendingNowrapEdgeWidth;
+                pendingNowrapEdgeWidth = 0;
+                int runWidth = nowrapWidth - nowrapBreakWidth;
+                childMinWidth = Math.max(childMinWidth, runWidth);
                 // A forced break can trim the preferred width even though the line keeps the final space.
                 childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
                 nowrapWidth = 0;
+                nowrapBreakWidth = 0;
+                atomicRunAfterText = false;
+                atomicRunHasUnbreakablePrefix = false;
+                atomicPrefixWidth = 0;
                 previousNowrap = null;
             }
 
@@ -1725,10 +1739,36 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 block.calcMinMaxWidth(c);
                 lineWidth += block.getMaxWidth();
                 if (nowrap && !child.getStyle().isFloated()) {
-                    if (onlyIndependentAtoms && previousNowrap != null) {
-                        onlyIndependentAtoms = InlineBoxing.canBreakBetweenNowrap(c, previousNowrap, block);
+                    if (previousNowrap instanceof InlineBox && nowrapBreakWidth == 0 && atomicPrefixWidth == 0) {
+                        atomicPrefixWidth = nowrapWidth;
                     }
-                    nowrapWidth += block.getMinWidth();
+                    if (previousNowrap != null) {
+                        boolean canBreak = InlineBoxing.canBreakBetweenNowrap(c, previousNowrap, block);
+                        if (!canBreak && previousNowrap instanceof InlineBox) {
+                            atomicRunHasUnbreakablePrefix = true;
+                        }
+                        if (onlyIndependentAtoms) {
+                            onlyIndependentAtoms = canBreak;
+                        }
+                        if (canBreak) {
+                            int runWidth;
+                            if (atomicRunHasUnbreakablePrefix) {
+                                runWidth = nowrapWidth;
+                                nowrapBreakWidth = nowrapWidth;
+                                atomicRunAfterText = true;
+                            } else {
+                                if (nowrapBreakWidth == 0 && atomicPrefixWidth != 0) {
+                                    nowrapBreakWidth = atomicPrefixWidth;
+                                    atomicRunAfterText = true;
+                                }
+                                runWidth = nowrapWidth - nowrapBreakWidth;
+                            }
+                            childMinWidth = Math.max(childMinWidth, runWidth);
+                            nowrapBreakWidth = nowrapWidth;
+                        }
+                    }
+                    nowrapWidth += pendingNowrapEdgeWidth + block.getMinWidth();
+                    pendingNowrapEdgeWidth = 0;
                     previousNowrap = block;
                     childMaxWidth = Math.max(childMaxWidth, block.getMinWidth());
                 }
@@ -1747,9 +1787,14 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                     childMinWidth = Math.max(childMinWidth, iB.getMinWidth());
                     if (!iB.getText().isEmpty()) {
                         if (previousNowrap != null && InlineBoxing.canBreakBetweenNowrap(c, previousNowrap, iB)) {
-                            childMinWidth = Math.max(childMinWidth, nowrapWidth);
+                            int runWidth = nowrapWidth - nowrapBreakWidth;
+                            childMinWidth = Math.max(childMinWidth, runWidth);
                             childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
                             nowrapWidth = 0;
+                            nowrapBreakWidth = 0;
+                            atomicRunAfterText = false;
+                            atomicRunHasUnbreakablePrefix = false;
+                            atomicPrefixWidth = 0;
                         }
                         previousNowrap = iB;
                         trimmableIB = iB;
@@ -1759,7 +1804,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                     if (!iB.getText().isEmpty() || width != 0 || iB.getMinWidth() != 0) {
                         onlyIndependentAtoms = false;
                     }
-                    nowrapWidth += width;
+                    if (iB.getText().isEmpty() && width != 0) {
+                        pendingNowrapEdgeWidth += width;
+                    } else {
+                        nowrapWidth += pendingNowrapEdgeWidth + width;
+                        pendingNowrapEdgeWidth = 0;
+                    }
                     lineWidth += textIndent + iB.getMaxWidth();
                     openWordEnd = null;
                     pendingStartWidth = 0;
@@ -1860,10 +1910,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                 nowrapWidth -= trailingSpace;
             }
         }
+        nowrapWidth += pendingNowrapEdgeWidth;
         // If the final nowrap run consists of atomic boxes that can wrap between one another,
         // each box has already contributed its own minimum.
         if (!onlyIndependentAtoms) {
-            childMinWidth = Math.max(childMinWidth, nowrapWidth);
+            int finalNowrapMin = atomicRunAfterText ? nowrapWidth - nowrapBreakWidth : nowrapWidth;
+            childMinWidth = Math.max(childMinWidth, finalNowrapMin);
         }
         childMaxWidth = Math.max(childMaxWidth, nowrapWidth);
         if (lineWidth > childMaxWidth) {
