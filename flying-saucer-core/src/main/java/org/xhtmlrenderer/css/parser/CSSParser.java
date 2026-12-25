@@ -235,12 +235,7 @@ public class CSSParser {
                                 "@namespace rule", true);
                         recover(false, false);
                     }
-                    case AT_RULE -> {
-                        next();
-                        error(new CSSParseException(
-                                "Invalid at-rule", getCurrentLine()), "at-rule", true);
-                        recover(false, false);
-                    }
+                    case AT_RULE -> unknown_at_rule(false);
                     default ->
                         ruleset(stylesheet);
                 }
@@ -432,6 +427,9 @@ public class CSSParser {
                                 case RBRACE:
                                     next();
                                     break LOOP;
+                                case AT_RULE:
+                                    unknown_at_rule(true);
+                                    break;
                                 default:
                                     ruleset(mediaRule);
                             }
@@ -454,6 +452,14 @@ public class CSSParser {
             error(e, "@media rule", true);
             recover(false, false);
         }
+    }
+
+//  any at-rule we don't know: skip it up to the end of its block or its ';',
+//  or up to the '}' of the block it is in
+    private void unknown_at_rule(boolean insideBlock) throws IOException {
+        next();
+        error(new CSSParseException("Invalid at-rule", getCurrentLine()), "at-rule", true);
+        recover(false, insideBlock);
     }
 
 //  medium

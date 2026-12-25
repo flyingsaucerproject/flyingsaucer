@@ -122,6 +122,9 @@ class CSSParserTest {
         "@layer base, components;",
     })
     void unknownAtRuleDoesNotDropTheNextRule(String unknownAtRule) throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
         Stylesheet page = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @page { size: A4 landscape; }"));
         assertThat(page.getContents()).hasSize(1).hasOnlyElementsOfType(PageRule.class);
 
@@ -134,12 +137,41 @@ class CSSParserTest {
         Stylesheet ruleset = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " p { color: blue; }"));
         assertThat(ruleset.getContents()).hasSize(1).hasOnlyElementsOfType(Ruleset.class);
 
-        assertThat(errors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
-        errors.clear();
+        assertThat(parserErrors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "@media print { %s p { color: blue; } }",
+        "@media print { p { color: blue; } %s }",
+    })
+    void unknownAtRuleInsideMediaDoesNotDropOtherRules(String css) throws IOException {
+        for (String unknownAtRule : List.of("@layer x;", "@layer x { a { color: red; } }", "@supports (display: grid) { a { color: red; } }")) {
+            assertUnknownAtRuleInsideMediaIsSkipped(css.formatted(unknownAtRule));
+        }
+    }
+
+    @Test
+    void unknownAtRuleInsideMediaEndsAtTheClosingBrace() throws IOException {
+        assertUnknownAtRuleInsideMediaIsSkipped("@media print { p { color: blue; } @layer x }");
+    }
+
+    private static void assertUnknownAtRuleInsideMediaIsSkipped(String css) throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(css + " h1 { color: green; }"));
+
+        assertThat(stylesheet.getContents()).as(css).hasExactlyElementsOfTypes(MediaRule.class, Ruleset.class);
+        assertThat(((MediaRule) stylesheet.getContents().get(0)).getContents()).as(css).hasSize(1);
+        assertThat(parserErrors).as(css).hasSize(1).allMatch(error -> error.startsWith("Invalid at-rule"));
     }
 
     @Test
     void severalUnknownAtRulesInARow() throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
             @layer base;
             @-webkit-keyframes spin { to { opacity: 1; } }
@@ -150,8 +182,7 @@ class CSSParserTest {
             """));
         assertThat(stylesheet.getContents()).hasExactlyElementsOfTypes(PageRule.class, Ruleset.class);
 
-        assertThat(errors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
-        errors.clear();
+        assertThat(parserErrors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
     }
 
     @Test
