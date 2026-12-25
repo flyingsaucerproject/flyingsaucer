@@ -35,6 +35,7 @@ import org.xhtmlrenderer.css.sheet.PageRule;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.sheet.Ruleset;
 import org.xhtmlrenderer.css.sheet.Stylesheet;
+import org.xhtmlrenderer.css.sheet.StylesheetContent;
 import org.xhtmlrenderer.util.Util;
 import org.xhtmlrenderer.util.XRLog;
 
@@ -149,21 +150,25 @@ public class Matcher {
         int count = 0;
         int pCount = 0;
         for (Stylesheet stylesheet : stylesheets) {
-            for (Object obj : stylesheet.getContents()) {
-                if (obj instanceof Ruleset ruleSet) {
-                    for (Selector selector : ruleSet.getFSSelectors()) {
-                        selector.setPos(++count);
-                        sorter.put(selector.getOrder(), selector);
+            for (StylesheetContent obj : stylesheet.contents()) {
+                switch (obj) {
+                    case Ruleset ruleSet -> {
+                        for (Selector selector : ruleSet.getFSSelectors()) {
+                            selector.setPos(++count);
+                            sorter.put(selector.getOrder(), selector);
+                        }
                     }
-                } else if (obj instanceof PageRule pageRule) {
-                    pageRule.setPos(++pCount);
-                    _pageRules.add(pageRule);
-                } else if (obj instanceof MediaRule mediaRule) {
-                    if (mediaRule.matches(medium)) {
-                        for (Ruleset ruleset : mediaRule.getContents()) {
-                            for (Selector selector : ruleset.getFSSelectors()) {
-                                selector.setPos(++count);
-                                sorter.put(selector.getOrder(), selector);
+                    case PageRule pageRule -> {
+                        pageRule.setPos(++pCount);
+                        _pageRules.add(pageRule);
+                    }
+                    case MediaRule mediaRule -> {
+                        if (mediaRule.matches(medium)) {
+                            for (Ruleset ruleset : mediaRule.getContents()) {
+                                for (Selector selector : ruleset.getFSSelectors()) {
+                                    selector.setPos(++count);
+                                    sorter.put(selector.getOrder(), selector);
+                                }
                             }
                         }
                     }
