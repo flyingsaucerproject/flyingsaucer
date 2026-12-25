@@ -348,7 +348,23 @@ public final class Layer {
             }
             bottom = Math.max(bottom, style.isAbsolute() ? child.getContentBottom(c) : absoluteDescendantsBottom(c, child));
         }
-        return bottom;
+        return clipsDescendants(layer) ? Math.min(bottom, paddingBottom(c, layer.getMaster())) : bottom;
+    }
+
+    /**
+     * A positioned or transformed non-root layer clips its absolute descendants by its overflow: it is their
+     * containing block. A static box with overflow: auto or scroll has a layer too, but it is not their containing
+     * block and does not clip them.
+     */
+    private static boolean clipsDescendants(Layer layer) {
+        CalculatedStyle style = layer.getMaster().getStyle();
+        return !layer.isRootLayer() && style != null && (style.isPositioned() || style.hasTransform())
+                && style.isOverflowApplies() && !style.isOverflowVisible();
+    }
+
+    private static int paddingBottom(CssContext c, Box box) {
+        Rectangle padding = box.getPaddingEdge(box.getAbsX(), box.getAbsY(), c);
+        return padding.y + padding.height;
     }
 
     private static int contentBottom(CssContext c, Box box) {

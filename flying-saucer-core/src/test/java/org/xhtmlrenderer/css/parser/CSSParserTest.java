@@ -1,9 +1,11 @@
 package org.xhtmlrenderer.css.parser;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -11,6 +13,8 @@ import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.extend.AttributeResolver;
 import org.xhtmlrenderer.css.extend.lib.DOMTreeResolver;
 import org.xhtmlrenderer.css.newmatch.Selector;
+import org.xhtmlrenderer.css.sheet.MediaRule;
+import org.xhtmlrenderer.css.sheet.PageRule;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.sheet.Ruleset;
 import org.xhtmlrenderer.css.sheet.Stylesheet;
@@ -53,8 +57,8 @@ class CSSParserTest {
                 border-top-color: rgba(-20, 255, 300, 1);
             }
             """));
-        assertThat(stylesheet.getContents()).hasSize(1);
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        assertThat(stylesheet.contents()).hasSize(1);
+        Ruleset ruleset = stylesheet.content(0);
 
         assertThat(ruleset.getPropertyDeclarations()).usingRecursiveComparison().isEqualTo(List.of(
             css(COLOR, new FSRGBColor(255, 165, 11)),
@@ -86,9 +90,8 @@ class CSSParserTest {
     void imageUrl(String imageUrl, String cssUrl, String expectedFullImageUrl) throws IOException {
         String css = "div { background-image: url('%s') }".formatted(imageUrl);
         Stylesheet stylesheet = parser.parseStylesheet(cssUrl, AUTHOR, new StringReader(css));
-        assertThat(stylesheet.getContents()).hasSize(1);
-        assertThat(stylesheet.getContents()).hasSize(1);
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        assertThat(stylesheet.contents()).hasSize(1);
+        Ruleset ruleset = stylesheet.content(0);
 
         assertThat(ruleset.getPropertyDeclarations()).usingRecursiveComparison().isEqualTo(List.of(
             new PropertyDeclaration(BACKGROUND_IMAGE, new PropertyValue(CSS_URI, expectedFullImageUrl, "url('%s')".formatted(imageUrl)), false, AUTHOR)
@@ -112,6 +115,76 @@ class CSSParserTest {
         assertThat(src).isEqualTo("/assets/fonts/MyFont.ttf");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "@keyframes spin { from { opacity: 0; } to { opacity: 1; } }",
+        "@supports (display: grid) { p { color: red; } }",
+        "@layer base, components;",
+    })
+    void unknownAtRuleDoesNotDropTheNextRule(String unknownAtRule) throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
+        Stylesheet page = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @page { size: A4 landscape; }"));
+        assertThat(page.getContents()).hasSize(1).hasOnlyElementsOfType(PageRule.class);
+
+        Stylesheet media = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @media print { p { color: blue; } }"));
+        assertThat(media.getContents()).hasSize(1).hasOnlyElementsOfType(MediaRule.class);
+
+        Stylesheet fontFace = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " @font-face { font-family: 'MyFont'; }"));
+        assertThat(fontFace.getFontFaceRules()).hasSize(1);
+
+        Stylesheet ruleset = parser.parseStylesheet(null, AUTHOR, new StringReader(unknownAtRule + " p { color: blue; }"));
+        assertThat(ruleset.getContents()).hasSize(1).hasOnlyElementsOfType(Ruleset.class);
+
+        assertThat(parserErrors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "@media print { %s p { color: blue; } }",
+        "@media print { p { color: blue; } %s }",
+    })
+    void unknownAtRuleInsideMediaDoesNotDropOtherRules(String css) throws IOException {
+        for (String unknownAtRule : List.of("@layer x;", "@layer x { a { color: red; } }", "@supports (display: grid) { a { color: red; } }")) {
+            assertUnknownAtRuleInsideMediaIsSkipped(css.formatted(unknownAtRule));
+        }
+    }
+
+    @Test
+    void unknownAtRuleInsideMediaEndsAtTheClosingBrace() throws IOException {
+        assertUnknownAtRuleInsideMediaIsSkipped("@media print { p { color: blue; } @layer x }");
+    }
+
+    private static void assertUnknownAtRuleInsideMediaIsSkipped(String css) throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(css + " h1 { color: green; }"));
+
+        assertThat(stylesheet.getContents()).as(css).hasExactlyElementsOfTypes(MediaRule.class, Ruleset.class);
+        assertThat(((MediaRule) stylesheet.getContents().get(0)).getContents()).as(css).hasSize(1);
+        assertThat(parserErrors).as(css).hasSize(1).allMatch(error -> error.startsWith("Invalid at-rule"));
+    }
+
+    @Test
+    void severalUnknownAtRulesInARow() throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
+            @layer base;
+            @-webkit-keyframes spin { to { opacity: 1; } }
+            @keyframes spin { to { opacity: 1; } }
+            @page { margin: 1cm; }
+            p { color: blue; }
+            @keyframes last { to { opacity: 1; } }
+            """));
+        assertThat(stylesheet.getContents()).hasExactlyElementsOfTypes(PageRule.class, Ruleset.class);
+
+        assertThat(parserErrors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
+    }
+
     @Test
     void hasPseudoClassParsesAndMatches() throws Exception {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
@@ -119,8 +192,8 @@ class CSSParserTest {
             article:has(+ article.highlight) { color: blue; }
             """));
 
-        Ruleset first = (Ruleset) stylesheet.getContents().get(0);
-        Ruleset second = (Ruleset) stylesheet.getContents().get(1);
+        Ruleset first = stylesheet.content(0);
+        Ruleset second = stylesheet.content(1);
         Selector firstSelector = first.getFSSelectors().get(0);
         Selector secondSelector = second.getFSSelectors().get(0);
 
@@ -158,7 +231,7 @@ class CSSParserTest {
                 column-width: 180px;
             }
             """));
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        Ruleset ruleset = stylesheet.content(0);
         List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
 
         assertThat(declarations).hasSize(3);
@@ -180,7 +253,7 @@ class CSSParserTest {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
             div { columns: 12em 4; }
             """));
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        Ruleset ruleset = stylesheet.content(0);
         List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
 
         assertThat(declarations).hasSize(2);
@@ -195,7 +268,7 @@ class CSSParserTest {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
             div { columns: 3; }
             """));
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        Ruleset ruleset = stylesheet.content(0);
         List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
 
         assertThat(declarations).hasSize(2);
@@ -215,7 +288,7 @@ class CSSParserTest {
                 transform-origin: right bottom;
             }
             """));
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        Ruleset ruleset = stylesheet.content(0);
         List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
 
         assertThat(declarations).hasSize(2);
@@ -249,7 +322,7 @@ class CSSParserTest {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
             div { transform: skew(50grad, 0.25turn); }
             """));
-        Ruleset ruleset = (Ruleset) stylesheet.getContents().get(0);
+        Ruleset ruleset = stylesheet.content(0);
         List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
 
         assertThat(declarations).hasSize(1);
@@ -281,36 +354,43 @@ class CSSParserTest {
 
     private static AttributeResolver domAttributeResolver() {
         return new AttributeResolver() {
+            @Nullable
             @Override
             public String getAttributeValue(Node e, String attrName) {
                 return e instanceof Element element && element.hasAttribute(attrName) ? element.getAttribute(attrName) : null;
             }
 
+            @Nullable
             @Override
             public String getAttributeValue(Node e, String namespaceURI, String attrName) {
                 return getAttributeValue(e, attrName);
             }
 
+            @Nullable
             @Override
             public String getClass(Node e) {
                 return getAttributeValue(e, "class");
             }
 
+            @Nullable
             @Override
             public String getID(Node e) {
                 return getAttributeValue(e, "id");
             }
 
+            @Nullable
             @Override
             public String getNonCssStyling(Node e) {
                 return null;
             }
 
+            @Nullable
             @Override
             public String getElementStyling(Node e) {
                 return null;
             }
 
+            @Nullable
             @Override
             public String getLang(Node e) {
                 return getAttributeValue(e, "lang");

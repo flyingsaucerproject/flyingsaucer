@@ -27,7 +27,7 @@ import java.util.List;
 
 import static java.util.Locale.ROOT;
 
-public class MediaRule implements RulesetContainer {
+public final class MediaRule implements RulesetContainer, StylesheetContent {
     private final List<String> _mediaTypes = new ArrayList<>();
     private final List<Ruleset> _contents = new ArrayList<>();
     private final Origin _origin;

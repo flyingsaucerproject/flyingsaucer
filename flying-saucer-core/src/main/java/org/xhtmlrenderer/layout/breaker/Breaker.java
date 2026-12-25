@@ -101,6 +101,16 @@ public class Breaker {
      */
     public static void breakText(LayoutContext c, LineBreakContext context, int avail, int fullLineWidth,
                                  CalculatedStyle style, int gluedWidthAfter, int endEdges) {
+        breakText(c, context, avail, fullLineWidth, style, new Continuation(gluedWidthAfter != 0, gluedWidthAfter), endEdges);
+    }
+
+    /** Content without an intervening break point. Negative margins can cancel the width of glued content. */
+    public record Continuation(boolean glued, int width) {
+        public static final Continuation NONE = new Continuation(false, 0);
+    }
+
+    public static void breakText(LayoutContext c, LineBreakContext context, int avail, int fullLineWidth,
+                                 CalculatedStyle style, Continuation continuation, int endEdges) {
         FSFont font = style.getFSFont(c);
         IdentValue whitespace = style.getWhitespace();
         context.setHyphen("");
@@ -112,12 +122,12 @@ public class Breaker {
             context.setWidth(TextUtil.textWidth(c, style, font, text));
             // A space at the end of the line disappears or hangs (CSS Text 3, § 4.1.3): it counts only where text is glued
             // after it. A right border or padding after it keeps a space separator from hanging (CSS Text 3, § 8.2).
-            Visible visible = gluedWidthAfter == 0
+            Visible visible = !continuation.glued()
                     ? visible(c, style, font, context.getMaster(), context.getStart(), List.of(new Part(context.getStart(), 0)),
                             context.getEnd(), context.getWidth(), context.edgeAfterText())
                     : new Visible(context.getWidth());
             context.setHangingWidth(visible.hanging());
-            checkGluedWidthFits(context, visible.endWidth(), avail, gluedWidthAfter);
+            checkGluedWidthFits(context, visible.endWidth(), avail, continuation.width());
             return;
         }
 
@@ -144,15 +154,15 @@ public class Breaker {
             } else if (whitespace == IdentValue.PRE) {
                 context.setEnd(context.getLast());
                 context.setWidth(TextUtil.textWidth(c, style, font, context.getCalculatedSubstring()));
-                checkGluedWidthFits(context, context.getWidth(), avail, gluedWidthAfter);
+                checkGluedWidthFits(context, context.getWidth(), avail, continuation.width());
             } else {
                 // The last line: its box asks for its width measured whole (InlineBox.calcMaxWidthFromLineLength), which
                 // may be less than its parts added up, so it is measured whole here too before it is broken (#742)
                 int width = widthUpTo(c, style, font, master, context.getStart(), avail);
-                if (width + gluedWidthAfter <= avail) {
+                if (width + continuation.width() <= avail) {
                     context.setEnd(context.getLast());
                     context.setWidth(width);
-                    if (gluedWidthAfter == 0) {
+                    if (!continuation.glued()) {
                         // The space separators at the end hang here too: they do not count for the alignment. Where the
                         // line ends at a forced break, LineBox.findHangingWidth decides how much of them hangs.
                         context.setHangingWidth(visible(c, style, font, master, context.getStart(),
@@ -177,7 +187,7 @@ public class Breaker {
 
         boolean tryToBreakAnywhere = style.getWordBreak() == IdentValue.BREAK_ALL;
 
-        doBreakText(c, context, avail, style, tryToBreakAnywhere, fullLineWidth, gluedWidthAfter);
+        doBreakText(c, context, avail, style, tryToBreakAnywhere, fullLineWidth, continuation);
     }
 
     /**
@@ -185,8 +195,8 @@ public class Breaker {
      * the text unless it is empty (see {@link org.xhtmlrenderer.layout.InlineBoxing}), and the text starts the next one.
      * The same holds for a text with nothing glued to it which does not fit by itself (#772).
      */
-    private static void checkGluedWidthFits(LineBreakContext context, int width, int avail, int gluedWidthAfter) {
-        if (width + gluedWidthAfter > avail) {
+    private static void checkGluedWidthFits(LineBreakContext context, int width, int avail, int widthAfter) {
+        if (width + widthAfter > avail) {
             context.setNeedsNewLine(true);
             context.setUnbreakable(true);
         }
@@ -322,17 +332,17 @@ public class Breaker {
      * breaks) is measured whole instead: its characters measured one by one, each rounded on its own, can add up to a
      * width far from the one the line is rendered with.
      * <p>
-     * The end of the text is a break point only if the text glued to it ({@code gluedWidthAfter}) fits too.
+     * The end of the text is a break point only if the text glued to it ({@code continuation}) fits too.
      */
     private static void doBreakText(LayoutContext c,
             LineBreakContext context, int avail, CalculatedStyle style,
-            boolean tryToBreakAnywhere, int fullLineWidth, int gluedWidthAfter) {
+            boolean tryToBreakAnywhere, int fullLineWidth, Continuation continuation) {
         FSFont f = style.getFSFont(c);
         // The text is not copied from the start of the line: that would take time quadratic in the length of a long text
         String master = context.getMaster();
         int start = context.getStart();
         if (tryToBreakAnywhere) {
-            breakAnywhere(c, context, avail, style, f, master, start, fullLineWidth, gluedWidthAfter);
+            breakAnywhere(c, context, avail, style, f, master, start, fullLineWidth, continuation);
             return;
         }
         BreakPointsProvider iterator = getBreakPointsProvider(master, start, c, context.getTextNode(), style);
@@ -359,10 +369,10 @@ public class Breaker {
             previousWidth += partWidth;
             previousPosition = bp.position();
             boolean atEnd = start + previousPosition == master.length();
-            int glued = atEnd ? gluedWidthAfter : 0;
+            int glued = atEnd ? continuation.width() : 0;
             // The spaces before the break disappear or hang where the line ends there. The line is no narrower without
             // them, so they need no measuring where it fits with them.
-            boolean mayHang = glued == 0 && !printsHyphen;
+            boolean mayHang = (!atEnd || !continuation.glued()) && !printsHyphen;
             boolean fitsWithSpaces = widthWithHyphen + glued <= avail;
             if (!fitsWithSpaces) {
                 Visible visible = mayHang
@@ -395,10 +405,10 @@ public class Breaker {
             if (!tail.isEmpty() || parts.isEmpty()) {
                 parts.add(new Part(start + previousPosition, previousWidth));
             }
-            Visible visible = gluedWidthAfter == 0
+            Visible visible = !continuation.glued()
                     ? visible(c, style, f, master, start, parts, master.length(), fitsWidth, context.edgeAfterText())
                     : new Visible(fitsWidth);
-            fits = visible.endWidth() + gluedWidthAfter <= avail;
+            fits = visible.endWidth() + continuation.width() <= avail;
             fitsHanging = visible.hanging();
         }
 
@@ -427,7 +437,7 @@ public class Breaker {
             }
             context.setHangingWidth(rightHanging);
         }
-        wrap(c, context, avail, style, f, master, start, false, fullLineWidth, right, rightWidth, gluedWidthAfter, firstWordEnd);
+        wrap(c, context, avail, style, f, master, start, false, fullLineWidth, right, rightWidth, continuation, firstWordEnd);
     }
 
     /**
@@ -444,11 +454,11 @@ public class Breaker {
      * The spaces at the end of a prefix disappear or hang where the line ends after it (CSS Text 3, § 4.1.3), so they
      * do not count for its fit, as for a line ended at a break point.
      * <p>
-     * A text which fits whole, but not with the text glued to it ({@code gluedWidthAfter}), is not broken: on a line
+     * A text which fits whole, but not with the text glued to it ({@code continuation}), is not broken: on a line
      * with something before it, it moves with that text to the next line.
      */
     private static void breakAnywhere(LayoutContext c, LineBreakContext context, int avail, CalculatedStyle style, FSFont f,
-            String master, int start, int fullLineWidth, int gluedWidthAfter) {
+            String master, int start, int fullLineWidth, Continuation continuation) {
         int fitting = 0;
         int fittingWidth = 0;
         int fittingHanging = 0;
@@ -466,9 +476,9 @@ public class Breaker {
             probe = codePointsUpTo(master, start, probe * 2);
         }
         boolean wholeFits = notFitting == -1;
-        if (wholeFits && (gluedWidthAfter == 0 || fittingWidth + gluedWidthAfter <= avail || avail >= fullLineWidth)) {
+        if (wholeFits && (!continuation.glued() || fittingWidth + continuation.width() <= avail || avail >= fullLineWidth)) {
             context.setWidth(fitting == 0 ? TextUtil.textWidth(c, style, f, master.substring(start)) : fittingWidth);
-            context.setHangingWidth(gluedWidthAfter == 0 ? fittingHanging : 0);
+            context.setHangingWidth(!continuation.glued() ? fittingHanging : 0);
             context.setEnd(context.getMaster().length());
             return;
         }
@@ -488,7 +498,7 @@ public class Breaker {
             context.setHangingWidth(fittingHanging);
         }
         BreakPoint firstCodePoint = new BreakPoint(master.offsetByCodePoints(start, 1) - start);
-        wrap(c, context, avail, style, f, master, start, true, fullLineWidth, right, fittingWidth, gluedWidthAfter, firstCodePoint);
+        wrap(c, context, avail, style, f, master, start, true, fullLineWidth, right, fittingWidth, continuation, firstCodePoint);
     }
 
     /**
@@ -526,11 +536,11 @@ public class Breaker {
      */
     private static void wrap(LayoutContext c, LineBreakContext context, int avail, CalculatedStyle style, FSFont f,
             String master, int start, boolean tryToBreakAnywhere, int fullLineWidth, int right, int rightWidth,
-            int gluedWidthAfter, @Nullable BreakPoint firstWordEnd) {
+            Continuation continuation, @Nullable BreakPoint firstWordEnd) {
         context.setNeedsNewLine(true);
         if (right <= 0 && style.getWordWrap() == IdentValue.BREAK_WORD) {
             if (!tryToBreakAnywhere) {
-                doBreakText(c, context, avail, style, true, fullLineWidth, gluedWidthAfter);
+                doBreakText(c, context, avail, style, true, fullLineWidth, continuation);
                 context.setBrokenInsideWord(!context.isUnbreakable() && !context.isFinished());
                 return;
             }

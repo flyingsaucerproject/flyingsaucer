@@ -31,7 +31,7 @@ import java.util.List;
  * @author Torbjoern Gannholm
  * @author Patrick Wright
  */
-public class Ruleset {
+public final class Ruleset implements StylesheetContent {
     private final Origin _origin;
     private final List<PropertyDeclaration> _props = new ArrayList<>();
     private final List<Selector> _fsSelectors = new ArrayList<>();

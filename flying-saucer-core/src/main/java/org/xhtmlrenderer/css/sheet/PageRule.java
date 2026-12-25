@@ -27,7 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public class PageRule implements RulesetContainer {
+public final class PageRule implements RulesetContainer, StylesheetContent {
     private final String _name;
     private final String _pseudoPage;
     private final Ruleset _ruleset;
