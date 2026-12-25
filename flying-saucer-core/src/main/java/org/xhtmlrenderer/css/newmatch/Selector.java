@@ -30,6 +30,7 @@ import org.xhtmlrenderer.util.XRLog;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 import static org.xhtmlrenderer.css.newmatch.Selector.Axis.DESCENDANT_AXIS;
@@ -80,11 +81,11 @@ public class Selector {
      * Give each a unique ID to be able to create a key to internalize Matcher.Mappers
      */
     private final int selectorID;
-    private static int selectorCount;
+    private static final AtomicInteger selectorCount = new AtomicInteger(0);
 
     public Selector(Ruleset ruleset) {
         _parent = ruleset;
-        selectorID = selectorCount++;
+        selectorID = selectorCount.getAndIncrement();
     }
 
     /**
