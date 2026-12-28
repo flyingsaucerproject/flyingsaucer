@@ -1275,21 +1275,17 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
         PdfImportedPage page = getWriter().getImportedPage(reader, 1);
 
-        AffineTransform at = AffineTransform.getTranslateInstance(x, y);
-        at.translate(0, image.getHeightAsFloat());
-        at.scale(image.getWidthAsFloat(), image.getHeightAsFloat());
-
-        AffineTransform inverse = normalizeMatrix(_transform);
-        AffineTransform flipper = AffineTransform.getScaleInstance(1, -1);
-        inverse.concatenate(at);
-        inverse.concatenate(flipper);
+        // Layout uses the rotated page size, but OpenPDF imports the unrotated page.
+        // Rotate clockwise about its center before scaling it into the image box.
+        AffineTransform transform = normalizeMatrix(_transform);
+        transform.translate(x + image.getWidthAsFloat() / 2.0, y + image.getHeightAsFloat() / 2.0);
+        transform.scale(_dotsPerPoint, -_dotsPerPoint);
+        transform.scale(image.scaleWidth(), image.scaleHeight());
+        transform.quadrantRotate(-reader.getPageRotation(1) / 90);
+        transform.translate(-page.getWidth() / 2.0, -page.getHeight() / 2.0);
 
         double[] mx = new double[6];
-        inverse.getMatrix(mx);
-
-        mx[0] = image.scaleWidth();
-        mx[3] = image.scaleHeight();
-
+        transform.getMatrix(mx);
         _currentPage.restoreState();
         _currentPage.addTemplate(page, (float) mx[0], (float) mx[1], (float) mx[2], (float) mx[3], (float) mx[4], (float) mx[5]);
         _currentPage.saveState();
