@@ -46,6 +46,7 @@ import org.xhtmlrenderer.layout.FloatManager;
 import org.xhtmlrenderer.layout.InlineBoundaryBreaks;
 import org.xhtmlrenderer.layout.InlineBoxing;
 import org.xhtmlrenderer.layout.InlinePaintable;
+import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
 import org.xhtmlrenderer.layout.PaintingInfo;
 import org.xhtmlrenderer.layout.PersistentBFC;
@@ -57,6 +58,7 @@ import org.xhtmlrenderer.newtable.TableRowBox;
 import org.xhtmlrenderer.render.MarkerData.ImageMarker;
 import org.xhtmlrenderer.render.MarkerData.TextMarker;
 
+import java.awt.Component;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.text.BreakIterator;
@@ -69,12 +71,20 @@ import static org.w3c.dom.css.CSSPrimitiveValue.CSS_EMS;
 import static org.w3c.dom.css.CSSValue.CSS_INHERIT;
 import static org.xhtmlrenderer.css.constants.CSSName.DISPLAY;
 import static org.xhtmlrenderer.css.constants.CSSName.FONT_SIZE;
+import static org.xhtmlrenderer.css.constants.CSSName.FONT_WEIGHT;
+import static org.xhtmlrenderer.css.constants.IdentValue.BOLDER;
 import static org.xhtmlrenderer.css.constants.IdentValue.CIRCLE;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISC;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_CLOSED;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_OPEN;
+import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_100;
+import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_400;
+import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_700;
+import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_900;
+import static org.xhtmlrenderer.css.constants.IdentValue.LIGHTER;
 import static org.xhtmlrenderer.css.constants.IdentValue.NONE;
 import static org.xhtmlrenderer.css.constants.IdentValue.SQUARE;
+import static org.xhtmlrenderer.css.newmatch.CascadedStyle.createLayoutPropertyDeclaration;
 import static org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin.USER_AGENT;
 import static org.xhtmlrenderer.render.BlockBox.ContentType.UNKNOWN;
 import static org.xhtmlrenderer.render.Utils.appendPositioningInfo;
@@ -383,12 +393,33 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         int listCounter = getListCounter();
         String text = CounterFunction.createCounterText(listStyle, listCounter) + ".  ";
 
-        int w = c.getTextRenderer().getWidth(
-                c.getFontContext(),
-                textMarkerStyle(c).getFSFont(c),
-                text);
+        return measureMarker(c, text, textMarkerStyle(c).getFSFont(c));
+    }
 
-        return new TextMarker(text, w);
+    private static TextMarker measureMarker(LayoutContext c, String text, FSFont font) {
+        return new TextMarker(text, c.getTextRenderer().getWidth(c.getFontContext(), font, text));
+    }
+
+    @Override
+    public void restyle(LayoutContext c) {
+        TextMarker marker = _markerData == null ? null : _markerData.getTextMarker();
+        FSFont previous = marker == null ? null : textMarkerStyle(c).getFSFont(c);
+        super.restyle(c);
+        if (marker != null) {
+            FSFont font = textMarkerStyle(c).getFSFont(c);
+            if (!font.equals(previous)) {
+                TextMarker updated = measureMarker(c, marker.getText(), font);
+                _markerData.setTextMarker(updated);
+                Layer root = c.getRootLayer();
+                if (root != null && getStyle().isListMarkerInside() && marker.getLayoutWidth() != updated.getLayoutWidth()) {
+                    // An inside marker consumes space on the first line and can change wrapping.
+                    root.setRequiresLayout(true);
+                } else if (c.getCanvas() instanceof Component canvas) {
+                    // A changed marker can extend beyond the old hover repaint bounds.
+                    canvas.repaint();
+                }
+            }
+        }
     }
 
     @CheckReturnValue
@@ -410,7 +441,25 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
                     new PropertyDeclaration(FONT_SIZE, new PropertyValue(CSS_EMS, 1, "1em"), false, USER_AGENT)
             });
         }
+        IdentValue weight = marker.getIdent(FONT_WEIGHT);
+        if (weight == BOLDER || weight == LIGHTER) {
+            IdentValue resolved = relativeMarkerWeight(getStyle().getIdent(FONT_WEIGHT), weight);
+            marker = CascadedStyle.createLayoutStyle(marker, new PropertyDeclaration[] {
+                    createLayoutPropertyDeclaration(FONT_WEIGHT, resolved)
+            });
+        }
         return getStyle().deriveStyle(marker);
+    }
+
+    // CSS Fonts 4, relative weights for the 100-step weights supported by the parser.
+    private static IdentValue relativeMarkerWeight(IdentValue parent, IdentValue weight) {
+        return switch (parent.toString()) {
+            case "100", "200", "300" -> weight == BOLDER ? FONT_WEIGHT_400 : FONT_WEIGHT_100;
+            case "normal", "400", "500" -> weight == BOLDER ? FONT_WEIGHT_700 : FONT_WEIGHT_100;
+            case "600", "bold", "700" -> weight == BOLDER ? FONT_WEIGHT_900 : FONT_WEIGHT_400;
+            case "800", "900" -> weight == BOLDER ? FONT_WEIGHT_900 : FONT_WEIGHT_700;
+            default -> weight; // The item itself still has a relative weight.
+        };
     }
 
     public int getListCounter() {

@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xhtmlrenderer.context.StyleReference;
+import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
 import org.xhtmlrenderer.layout.PaintingInfo;
 import org.xhtmlrenderer.render.Box;
@@ -106,6 +107,11 @@ public class HoverListener extends DefaultFSMouseListener {
         }
 
         if (needRepaint) {
+            Layer root = c.getRootLayer();
+            if (root != null && root.isRequiresLayout()) {
+                panel.setNeedRelayout(true);
+                targetedRepaint = false;
+            }
             if (targetedRepaint) {
                 panel.repaint(repaintRegion);
             } else {

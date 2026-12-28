@@ -5,6 +5,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -136,6 +138,17 @@ class ListMarkerFontWeightTest {
                 """, "<p><span>A</span></p><p><b>B</b></p><p>C</p>");
 
         assertThat(glyphs).containsKeys("A", "C").doesNotContainKey("B");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"400, bolder, Times-Bold", "900, lighter, Times-Bold", "300, bolder, Times-Roman"})
+    void markerWeightIsRelativeToTheListItem(int parent, String relative, String expected) throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                li { font-weight: %d; }
+                li::marker { font-weight: %s; }
+                """.formatted(parent, relative), LIST);
+
+        assertThat(glyphs.get("1").getFont().getName()).isEqualTo(expected);
     }
 
     @Test

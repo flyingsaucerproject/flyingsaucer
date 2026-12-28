@@ -35,7 +35,7 @@ public class MarkerData {
     private final StrutMetrics _structMetrics;
 
     @Nullable
-    private final TextMarker _textMarker;
+    private TextMarker _textMarker;
     @Nullable
     private final GlyphMarker _glyphMarker;
     @Nullable
@@ -63,6 +63,10 @@ public class MarkerData {
     @CheckReturnValue
     public TextMarker getTextMarker() {
         return _textMarker;
+    }
+
+    void setTextMarker(TextMarker marker) {
+        _textMarker = marker;
     }
 
     @Nullable
