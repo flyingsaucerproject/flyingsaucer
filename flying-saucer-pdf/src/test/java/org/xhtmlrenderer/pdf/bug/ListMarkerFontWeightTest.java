@@ -14,12 +14,16 @@ import java.io.IOException;
 import java.io.Writer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 import static java.util.Objects.requireNonNull;
 import static org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.FILL_STROKE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.openpdf.text.pdf.BaseFont.EMBEDDED;
 import static org.openpdf.text.pdf.BaseFont.IDENTITY_H;
+import static org.openpdf.text.pdf.BaseFont.TIMES_BOLD;
+import static org.openpdf.text.pdf.BaseFont.TIMES_ROMAN;
 import static org.xhtmlrenderer.pdf.TestUtils.pageContent;
 import static org.xhtmlrenderer.pdf.TestUtils.printFile;
 
@@ -32,6 +36,7 @@ class ListMarkerFontWeightTest {
     private static final Logger log = LoggerFactory.getLogger(ListMarkerFontWeightTest.class);
     private static final String FILL_STROKE_RENDERING_MODE = "2 Tr";
     private static final String ITALIC_SHEAR = "0.21256";
+    private static final String LIST = "<ol><li>A</li><li>B</li></ol>";
 
     @Test
     void listMarkersAfterBoldTextOnPreviousPageAreNotEmulatedBold() throws IOException {
@@ -83,6 +88,88 @@ class ListMarkerFontWeightTest {
         printFile(log, pdf, "bold-list-marker-in-font-without-bold-face.pdf");
 
         assertThat(emulatedBoldText(pdf)).contains("1.", "2.", "3.");
+    }
+
+    @Test
+    void markerFontIsUsedForBothMeasuringAndDrawingTheNumber() throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs(
+                "ol li:first-child::marker { font-weight: bold; font-size: 2em; }", LIST);
+
+        assertThat(glyphs).containsKeys("1", "2", "A", "B");
+        TextPosition first = glyphs.get("1");
+        TextPosition second = glyphs.get("2");
+        assertThat(first.getFont().getName()).isEqualTo(TIMES_BOLD);
+        assertThat(second.getFont().getName()).isEqualTo(TIMES_ROMAN);
+        assertThat(glyphs.get("A").getFont().getName()).isEqualTo(TIMES_ROMAN);
+        assertThat(first.getFontSize()).isGreaterThan(second.getFontSize());
+        // Both items start at the same position, so the wider marker starts further left.
+        assertThat(first.getXDirAdj()).isLessThan(second.getXDirAdj());
+        assertThat(glyphs.get("A").getXDirAdj()).isEqualTo(glyphs.get("B").getXDirAdj());
+    }
+
+    @Test
+    void markerInheritsTheComputedFontSizeOfTheListItem() throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                ol { font: medium serif; }
+                li { font-size: larger; }
+                li:first-child::marker { font-weight: bold; }
+                """, LIST);
+
+        assertThat(glyphs.get("1").getFont().getName()).isEqualTo(TIMES_BOLD);
+        assertThat(glyphs.get("1").getFontSize()).isEqualTo(glyphs.get("2").getFontSize());
+        assertThat(glyphs.get("A").getFontSize()).isEqualTo(glyphs.get("B").getFontSize());
+    }
+
+    @Test
+    void hoverDoesNotStyleMarkersInAPdf() throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("li:hover::marker { font-weight: bold; }", LIST);
+
+        assertThat(glyphs.get("1").getFont().getName()).isEqualTo(TIMES_ROMAN);
+        assertThat(glyphs.get("2").getFont().getName()).isEqualTo(TIMES_ROMAN);
+    }
+
+    @Test
+    void markerInsideHasDoesNotMatchAnOrdinaryElement() throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                p:has(> span::marker) { display: none; }
+                p:has(> b) { display: none; }
+                """, "<p><span>A</span></p><p><b>B</b></p><p>C</p>");
+
+        assertThat(glyphs).containsKeys("A", "C").doesNotContainKey("B");
+    }
+
+    @Test
+    void markerWeightIsEmulatedOnlyForTheNumbers() throws IOException, URISyntaxException {
+        String page = """
+            <html><head><style>
+              body { font-family: 'Jacquard 24'; }
+              ol li::marker { font-weight: bold; }
+            </style></head>
+            <body><ol><li>A</li><li>B</li></ol></body></html>
+            """;
+        ITextRenderer renderer = new ITextRenderer();
+        renderer.getFontResolver().addFont(resourcePath("/fonts/Jacquard24-Regular.ttf"), IDENTITY_H, EMBEDDED);
+        byte[] pdf = renderer.createPDF(XMLResource.load(page).getDocument());
+
+        assertThat(emulatedBoldText(pdf)).contains("1.", "2.").doesNotContain("A", "B");
+    }
+
+    private static Map<String, TextPosition> renderGlyphs(String css, String body) throws IOException {
+        String page = """
+            <html><head><style>body { font-family: serif; } %s</style></head>
+            <body>%s</body></html>
+            """.formatted(css, body);
+        byte[] pdf = new ITextRenderer().createPDF(XMLResource.load(page).getDocument());
+        Map<String, TextPosition> glyphs = new HashMap<>();
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(TextPosition position) {
+                    glyphs.put(position.getUnicode(), position);
+                }
+            }.writeText(document, Writer.nullWriter());
+        }
+        return glyphs;
     }
 
     private static byte[] renderListOnSecondPage(String lastTextOnFirstPage) {

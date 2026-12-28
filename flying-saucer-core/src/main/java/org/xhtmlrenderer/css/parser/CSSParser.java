@@ -1308,6 +1308,9 @@ public class CSSParser {
             specificityD += next.getSpecificityD();
         }
 
+        if (selectors.stream().anyMatch(s -> "marker".equals(s.getPseudoElement()))) {
+            throw new CSSParseException("::marker is not allowed inside :has()", getCurrentLine());
+        }
         return new ParsedRelativeSelector(new Selector.HasRelativeSelector(axes, selectors), specificityB, specificityC, specificityD);
     }
 
@@ -1341,7 +1344,7 @@ public class CSSParser {
     private void addPseudoElement(Token t, Selector selector) {
         String value = getTokenValue(t);
         switch (value) {
-            case "first-line", "first-letter", "before", "after":
+            case "first-line", "first-letter", "before", "after", "marker":
                 selector.setPseudoElement(value);
                 break;
             default:

@@ -263,21 +263,20 @@ public class Matcher {
                 if (!axe.matches(e, _attRes, _treeRes)) {
                     continue;
                 }
-                //Assumption: if it is a pseudo-element, it does not also have dynamic pseudo-class
                 String pseudoElement = axe.getPseudoElement();
-                if (pseudoElement != null) {
-                    List<Selector> l = pseudoSelectors.computeIfAbsent(pseudoElement, k -> new ArrayList<>());
-                    l.add(axe);
-                    key.add(axe.getSelectorID());
-                    continue;
-                }
-                if (axe.isPseudoClass(Selector.HOVER_PSEUDOCLASS)) {
-                    _hoverElements.add(e);
-                }
-                if (!axe.matchesDynamic(e, _attRes, _treeRes)) {
-                    continue;
+                if (pseudoElement == null || "marker".equals(pseudoElement)) {
+                    if (axe.isPseudoClass(Selector.HOVER_PSEUDOCLASS)) {
+                        _hoverElements.add(e);
+                    }
+                    if (!axe.matchesDynamic(e, _attRes, _treeRes)) {
+                        continue;
+                    }
                 }
                 key.add(axe.getSelectorID());
+                if (pseudoElement != null) {
+                    pseudoSelectors.computeIfAbsent(pseudoElement, k -> new ArrayList<>()).add(axe);
+                    continue;
+                }
                 Selector chain = axe.getChainedSelector();
                 if (chain == null) {
                     mappedSelectors.add(axe);
