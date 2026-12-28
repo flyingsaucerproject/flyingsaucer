@@ -27,6 +27,8 @@ import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.newmatch.CascadedStyle;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
+import org.xhtmlrenderer.css.parser.PropertyValue;
+import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CssContext;
 import org.xhtmlrenderer.css.style.FSDerivedValue;
@@ -63,13 +65,17 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 
+import static org.w3c.dom.css.CSSPrimitiveValue.CSS_EMS;
+import static org.w3c.dom.css.CSSValue.CSS_INHERIT;
 import static org.xhtmlrenderer.css.constants.CSSName.DISPLAY;
+import static org.xhtmlrenderer.css.constants.CSSName.FONT_SIZE;
 import static org.xhtmlrenderer.css.constants.IdentValue.CIRCLE;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISC;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_CLOSED;
 import static org.xhtmlrenderer.css.constants.IdentValue.DISCLOSURE_OPEN;
 import static org.xhtmlrenderer.css.constants.IdentValue.NONE;
 import static org.xhtmlrenderer.css.constants.IdentValue.SQUARE;
+import static org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin.USER_AGENT;
 import static org.xhtmlrenderer.render.BlockBox.ContentType.UNKNOWN;
 import static org.xhtmlrenderer.render.Utils.appendPositioningInfo;
 
@@ -379,10 +385,32 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
 
         int w = c.getTextRenderer().getWidth(
                 c.getFontContext(),
-                getStyle().getFSFont(c),
+                textMarkerStyle(c).getFSFont(c),
                 text);
 
         return new TextMarker(text, w);
+    }
+
+    @CheckReturnValue
+    CalculatedStyle textMarkerStyle(CssContext c) {
+        Element element = getElement();
+        if (element == null || isAnonymous() || getPseudoElementOrClass() != null) {
+            return getStyle();
+        }
+
+        CascadedStyle marker = c.getCss().getPseudoElementStyle(element, "marker");
+        if (marker == null) {
+            return getStyle();
+        }
+
+        PropertyDeclaration size = marker.propertyByName(FONT_SIZE);
+        if (size == null || size.getValue().getCssValueType() == CSS_INHERIT) {
+            // Inherit the item's computed size without applying larger or smaller a second time.
+            marker = CascadedStyle.createLayoutStyle(marker, new PropertyDeclaration[] {
+                    new PropertyDeclaration(FONT_SIZE, new PropertyValue(CSS_EMS, 1, "1em"), false, USER_AGENT)
+            });
+        }
+        return getStyle().deriveStyle(marker);
     }
 
     public int getListCounter() {
