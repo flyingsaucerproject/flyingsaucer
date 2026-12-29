@@ -101,7 +101,7 @@ public abstract class BasicPanel extends RootPanel implements FormSubmissionList
 
         // if this is the first time painting this document, then calc layout
         Layer root = getRootLayer();
-        if (root == null || isNeedRelayout()) {
+        if (root == null || isNeedRelayout() || root.isRequiresLayout()) {
             withGraphics(g, gg -> doDocumentLayout(gg));
             root = getRootLayer();
         }

@@ -153,8 +153,11 @@ public class ListItemPainter {
         int y = getReferenceBaseline(box);
 
         CalculatedStyle markerStyle = box.textMarkerStyle(c);
-        c.getOutputDevice().setColor(box.getStyle().getColor());
-        c.getOutputDevice().setFont(markerStyle.getFSFont(c));
+        FSFont font = markerStyle.getFSFont(c);
+        if (font.getSize2D() == 0) {
+            return;
+        }
+        c.getOutputDevice().setFont(font);
         c.getOutputDevice().setFontSpecification(markerStyle.getFontSpecification());
         c.getTextRenderer().drawString(c.getOutputDevice(), text.getText(), x, y);
     }

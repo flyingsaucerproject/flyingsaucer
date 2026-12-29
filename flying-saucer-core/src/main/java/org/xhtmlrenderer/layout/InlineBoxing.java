@@ -531,6 +531,18 @@ public final class InlineBoxing {
                 positionInlineContentVertically(c, vaContext, child);
             }
 
+            if (markerData != null && markerData.getTextMarker() != null && markerData.getTextMarker().isEnlarged()) {
+                StrutMetrics marker = markerData.getStructMetrics();
+                if (marker.getAscent() > strutM.getAscent() || marker.getDescent() > strutM.getDescent()) {
+                    int top = measurements.getBaseline() - (int) Math.ceil(marker.getAscent());
+                    int bottom = measurements.getBaseline() + (int) Math.ceil(marker.getDescent());
+                    vaContext.updateInlineTop(top);
+                    vaContext.updateInlineBottom(bottom);
+                    vaContext.updatePaintingTop(top);
+                    vaContext.updatePaintingBottom(bottom);
+                }
+            }
+
             vaContext.alignChildren();
 
             current.setHeight(vaContext.getLineBoxHeight());

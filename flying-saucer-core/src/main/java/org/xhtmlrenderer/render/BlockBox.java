@@ -354,7 +354,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         } else if (listStyle == DISCLOSURE_OPEN || listStyle == DISCLOSURE_CLOSED) {
             return new MarkerData(strutMetrics, null, makeDisclosureMarker(strutMetrics), null);
         } else if (listStyle != NONE) {
-            return new MarkerData(strutMetrics, null, null, makeTextMarker(c, listStyle));
+            String text = CounterFunction.createCounterText(listStyle, getListCounter()) + ".  ";
+            CalculatedStyle marker = textMarkerStyle(c);
+            FSFont font = marker.getFSFont(c);
+            TextMarker measured = measureMarker(c, text, font, isEnlargedMarker(c, font));
+            StrutMetrics strut = measured.isEnlarged() ? markerStrut(c, marker, strutMetrics) : strutMetrics;
+            return new MarkerData(strut, null, null, measured);
         } else {
             return new MarkerData(strutMetrics, null, null, null);
         }
@@ -389,15 +394,18 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         return new ImageMarker(img, img.getWidth() * 2);
     }
 
-    private TextMarker makeTextMarker(LayoutContext c, IdentValue listStyle) {
-        int listCounter = getListCounter();
-        String text = CounterFunction.createCounterText(listStyle, listCounter) + ".  ";
-
-        return measureMarker(c, text, textMarkerStyle(c).getFSFont(c));
+    private static StrutMetrics markerStrut(LayoutContext c, CalculatedStyle marker, StrutMetrics item) {
+        FSFontMetrics metrics = marker.getFSFontMetrics(c);
+        return new StrutMetrics(metrics.getAscent(), item.getBaseline(), metrics.getDescent());
     }
 
-    private static TextMarker measureMarker(LayoutContext c, String text, FSFont font) {
-        return new TextMarker(text, c.getTextRenderer().getWidth(c.getFontContext(), font, text));
+    private boolean isEnlargedMarker(LayoutContext c, FSFont font) {
+        // The first line may be in a smaller child paragraph. Compare with the list item itself.
+        return font.getSize2D() > getStyle().getFSFont(c).getSize2D();
+    }
+
+    private static TextMarker measureMarker(LayoutContext c, String text, FSFont font, boolean enlarged) {
+        return new TextMarker(text, c.getTextRenderer().getWidth(c.getFontContext(), font, text), enlarged);
     }
 
     @Override
@@ -405,20 +413,70 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         TextMarker marker = _markerData == null ? null : _markerData.getTextMarker();
         FSFont previous = marker == null ? null : textMarkerStyle(c).getFSFont(c);
         super.restyle(c);
-        if (marker != null) {
-            FSFont font = textMarkerStyle(c).getFSFont(c);
-            if (!font.equals(previous)) {
-                TextMarker updated = measureMarker(c, marker.getText(), font);
-                _markerData.setTextMarker(updated);
-                Layer root = c.getRootLayer();
-                if (root != null && getStyle().isListMarkerInside() && marker.getLayoutWidth() != updated.getLayoutWidth()) {
-                    // An inside marker consumes space on the first line and can change wrapping.
-                    root.setRequiresLayout(true);
-                } else if (c.getCanvas() instanceof Component canvas) {
-                    // A changed marker can extend beyond the old hover repaint bounds.
-                    canvas.repaint();
+        if (marker == null) {
+            return;
+        }
+
+        restyleListItemText(c);
+        CalculatedStyle style = textMarkerStyle(c);
+        FSFont font = style.getFSFont(c);
+        boolean enlarged = isEnlargedMarker(c, font);
+        if (font.equals(previous) && marker.isEnlarged() == enlarged) {
+            return;
+        }
+
+        TextMarker updated = measureMarker(c, marker.getText(), font, enlarged);
+        StrutMetrics old = _markerData.getStructMetrics();
+        StrutMetrics item = InlineBoxing.createDefaultStrutMetrics(c, this);
+        StrutMetrics strut = enlarged ? markerStrut(c, style, item) : item;
+        boolean heightChanged = marker.isEnlarged() != enlarged ||
+                enlarged && (strut.getAscent() != old.getAscent() || strut.getDescent() != old.getDescent());
+        boolean widthChanged = getStyle().isListMarkerInside() && marker.getLayoutWidth() != updated.getLayoutWidth();
+        Layer root = c.getRootLayer();
+        if (root != null && (widthChanged || heightChanged)) {
+            _markerData = new MarkerData(strut, null, null, updated);
+            root.setRequiresLayout(true);
+        } else {
+            _markerData.setTextMarker(updated);
+            if (c.getCanvas() instanceof Component canvas) {
+                // A changed marker can extend beyond the old hover repaint bounds.
+                canvas.repaint();
+            }
+        }
+    }
+
+    // Reflow rebuilds lines from InlineBoxes. An inline can span anonymous blocks,
+    // so use its element's updated style even if its opening tag is in another block.
+    private void restyleListItemText(LayoutContext c) {
+        if (getChildrenContentType() == ContentType.INLINE) {
+            for (Styleable child : getInlineContent()) {
+                if (child instanceof InlineBox text) {
+                    restyleText(c, text);
                 }
             }
+        } else {
+            for (Box child : getChildren()) {
+                if (child instanceof BlockBox block && block.getMarkerData() == null) {
+                    block.restyleListItemText(c);
+                }
+            }
+        }
+    }
+
+    private void restyleText(LayoutContext c, InlineBox text) {
+        Element element = text.getElement();
+        CalculatedStyle style = element == null ? getStyle().createAnonymousStyle(IdentValue.INLINE) :
+                c.getSharedContext().getStyle(element);
+        String pseudo = text.getPseudoElementOrClass();
+        if (element != null && pseudo != null) {
+            CascadedStyle declarations = c.getCss().getPseudoElementStyle(element, pseudo);
+            if (declarations != null) {
+                style = style.deriveStyle(declarations);
+            }
+        }
+        if (style.isInline()) {
+            text.setStyle(style);
+            text.applyTextTransform();
         }
     }
 
