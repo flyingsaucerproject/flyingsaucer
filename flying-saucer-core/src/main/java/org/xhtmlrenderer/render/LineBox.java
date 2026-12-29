@@ -26,6 +26,7 @@ import org.w3c.dom.Element;
 import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.newmatch.CascadedStyle;
+import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CssContext;
@@ -43,6 +44,7 @@ import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import static java.lang.System.lineSeparator;
 import static java.util.Collections.emptyList;
@@ -751,6 +753,31 @@ public class LineBox extends Box implements InlinePaintable {
         }
 
         restyleChildren(c);
+    }
+
+    // A resize can rebuild this line from the current block and the pre-hover
+    // inline source. Keep the source and its measured widths intact.
+    @Nullable
+    FSColor bareTextColorOverride(CssContext c, CalculatedStyle text) {
+        CalculatedStyle block = getStyle() == null ? null : getStyle().getParent();
+        if (block == null || Objects.equals(text.getColor(), block.getColor()) || !inNumberedItem(getParent())) {
+            return null;
+        }
+        // An inline-block can consume the first-line tracker before the outer text
+        // joins the line. Keep any color already derived from this block.
+        for (CalculatedStyle style = text.getParent(); style != null; style = style.getParent()) {
+            if (style == block) {
+                return null;
+            }
+        }
+        if (text.getWhitespace() != block.getWhitespace() ||
+                text.getIdent(CSSName.TEXT_TRANSFORM) != block.getIdent(CSSName.TEXT_TRANSFORM) ||
+                text.getIdent(CSSName.FONT_VARIANT) != block.getIdent(CSSName.FONT_VARIANT) ||
+                text.letterSpacing(c) != block.letterSpacing(c) ||
+                !text.getFSFont(c).equals(block.getFSFont(c))) {
+            return null;
+        }
+        return block.getColor();
     }
 
     private static boolean inNumberedItem(Box parent) {
