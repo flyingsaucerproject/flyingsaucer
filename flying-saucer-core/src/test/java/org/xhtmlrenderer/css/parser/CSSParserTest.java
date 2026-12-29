@@ -544,6 +544,28 @@ class CSSParserTest {
         assertThat(args.get(1).getFloatValue()).isEqualTo(90f);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        // CSS source     | expected string
+        " \\\\            | \\",
+        " a\\\\b          | a\\b",
+        " C:\\\\dir       | C:\\dir",
+        " x\\\\\\\\y      | x\\\\y",
+        " \\\\41          | \\41",
+        " \\41 B          | AB",
+        " say \\\"hi\\\"  | say \"hi\"",
+    })
+    void escapedCharactersInString(String css, String expected) throws IOException {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(
+            "p:before { content: \"" + css + "\"; }"));
+        Ruleset ruleset = stylesheet.content(0);
+        List<PropertyDeclaration> declarations = ruleset.getPropertyDeclarations();
+
+        assertThat(declarations).hasSize(1);
+        List<PropertyValue> values = ((PropertyValue) declarations.get(0).getValue()).getValues();
+        assertThat(values).extracting(PropertyValue::getStringValue).containsExactly(expected);
+    }
+
     private static PropertyDeclaration css(CSSName property, FSRGBColor color) {
         return new PropertyDeclaration(property, new PropertyValue(color), false, AUTHOR);
     }
