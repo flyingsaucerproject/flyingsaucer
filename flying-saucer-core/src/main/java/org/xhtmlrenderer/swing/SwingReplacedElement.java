@@ -63,7 +63,10 @@ public class SwingReplacedElement implements ReplacedElement {
     @Override
     public void detach(LayoutContext c) {
         if (c.isInteractive()) {
-            ((RootPanel)c.getCanvas()).remove(getJComponent());
+            RootPanel panel = (RootPanel) c.getCanvas();
+            if (!panel.isReflowing()) {
+                panel.remove(getJComponent());
+            }
         }
     }
 

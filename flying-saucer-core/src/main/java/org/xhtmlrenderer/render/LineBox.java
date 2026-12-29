@@ -728,6 +728,17 @@ public class LineBox extends Box implements InlinePaintable {
         Element e = parent.getElement();
         if (e != null) {
             CalculatedStyle style = c.getSharedContext().getStyle(e, true);
+            MarkerData marker = parent instanceof BlockBox item ? item.getMarkerData() : null;
+            if (marker != null && marker.getTextMarker() != null) {
+                // Only direct anonymous text inherits the item style. A ::first-line rule
+                // gives the text a different style parent, which must survive a repaint.
+                for (Box child : getChildren()) {
+                    if (child instanceof InlineLayoutBox && child.getElement() == null &&
+                            child.getStyle().getParent() == getStyle().getParent()) {
+                        child.setStyle(style.createAnonymousStyle(IdentValue.INLINE));
+                    }
+                }
+            }
             setStyle(style.createAnonymousStyle(IdentValue.BLOCK));
         }
 

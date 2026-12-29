@@ -7,6 +7,7 @@ import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -22,6 +23,7 @@ import java.util.Map;
 import static java.util.Objects.requireNonNull;
 import static org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.FILL_STROKE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.openpdf.text.pdf.BaseFont.EMBEDDED;
 import static org.openpdf.text.pdf.BaseFont.IDENTITY_H;
 import static org.openpdf.text.pdf.BaseFont.TIMES_BOLD;
@@ -107,6 +109,40 @@ class ListMarkerFontWeightTest {
         // Both items start at the same position, so the wider marker starts further left.
         assertThat(first.getXDirAdj()).isLessThan(second.getXDirAdj());
         assertThat(glyphs.get("A").getXDirAdj()).isEqualTo(glyphs.get("B").getXDirAdj());
+    }
+
+    @Test
+    void zeroSizeMarkerIsNotDrawn() throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("li:first-child::marker { font-size: 0; }", LIST);
+
+        assertThat(glyphs).containsKeys("A", "B", "2").doesNotContainKey("1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inside", "outside"})
+    void consecutiveLargeMarkersDoNotOverlap(String position) throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                li { font-size: 12px; list-style-position: %s; }
+                li::marker { font-size: 3em; }
+                """.formatted(position), LIST);
+
+        TextPosition first = glyphs.get("1");
+        TextPosition second = glyphs.get("2");
+        assertThat(first.getFontSize()).isGreaterThan(glyphs.get("A").getFontSize());
+        assertThat(second.getYDirAdj() - first.getYDirAdj()).isGreaterThanOrEqualTo(second.getHeightDir());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inside", "outside"})
+    void ordinaryMarkerKeepsTheParagraphLineHeight(String position) throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                ol, p { margin: 0; padding: 0; }
+                li { list-style-position: %s; font-size: 16px; line-height: 20px; }
+                li p { font-size: 12px; line-height: 14px; }
+                """.formatted(position), "<ol><li><p>A</p></li><li><p>B</p></li></ol>");
+
+        // 14 CSS pixels at 96 dpi.
+        assertThat(glyphs.get("B").getYDirAdj() - glyphs.get("A").getYDirAdj()).isCloseTo(10.5f, within(0.01f));
     }
 
     @Test

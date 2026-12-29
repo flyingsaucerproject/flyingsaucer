@@ -123,7 +123,7 @@ public class SwingReplacedElementFactory implements ReplacedElementFactory {
 
             SwingReplacedElement result = new SwingReplacedElement(cc, formField.getIntrinsicSize());
 
-            if (context.isInteractive()) {
+            if (context.isInteractive() && cc.getParent() != context.getCanvas()) {
                 ((Container) context.getCanvas()).add(cc);
             }
             return result;

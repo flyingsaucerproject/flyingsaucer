@@ -150,10 +150,20 @@ public class MarkerData {
     public static class TextMarker {
         private final String _text;
         private final int _layoutWidth;
+        private final boolean _enlarged;
 
         public TextMarker(String text, int width) {
+            this(text, width, false);
+        }
+
+        TextMarker(String text, int width, boolean enlarged) {
             _text = text;
             _layoutWidth = width;
+            _enlarged = enlarged;
+        }
+
+        public boolean isEnlarged() {
+            return _enlarged;
         }
 
         @CheckReturnValue

@@ -67,6 +67,7 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
     @Nullable
     private Box rootBox;
     private boolean needRelayout;
+    private boolean reflowing;
     @Nullable
     private CellRendererPane cellRendererPane;
     private final Set<DocumentListener> documentListeners = new HashSet<>();
@@ -262,9 +263,18 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
         return extents;
     }
 
+    boolean isReflowing() {
+        return reflowing;
+    }
+
     public void doDocumentLayout(@Nullable Graphics g) {
         try {
-            removeAll();
+            // A hover changes line geometry in the same document. Keep its form controls attached.
+            Layer layer = getRootLayer();
+            reflowing = layer != null && layer.isRequiresLayout() && !isNeedRelayout();
+            if (!reflowing) {
+                removeAll();
+            }
             if (g == null) {
                 return;
             }
@@ -280,7 +290,7 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
             long start = System.currentTimeMillis();
 
             BlockBox root = (BlockBox)getRootBox();
-            if (root != null && isNeedRelayout()) {
+            if (root != null && (isNeedRelayout() || reflowing)) {
                 root.reset(c);
             } else {
                 root = BoxBuilder.createRootBox(c, doc);
@@ -337,7 +347,9 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
                 }
             }
 
-            fireDocumentLoaded();
+            if (!reflowing) {
+                fireDocumentLoaded();
+            }
             /* FIXME
             if (Configuration.isTrue("xr.image.background.greedy", false)) {
                 EventQueue.invokeLater(new Runnable() {
@@ -355,6 +367,8 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
             } else {
                 throw t;
             }
+        } finally {
+            reflowing = false;
         }
     }
 
