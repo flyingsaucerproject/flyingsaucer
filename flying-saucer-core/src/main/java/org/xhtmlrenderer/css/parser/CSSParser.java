@@ -2188,6 +2188,11 @@ public class CSSParser {
                         result.append(c);
                         continue;
                     } else if (!isHexChar(ch[i + 1])) {
+                        // any other escaped character stands for itself, e.g. \" or \\;
+                        // consume it here so that an escaped backslash doesn't start a new escape
+                        if (i + 1 < end) {
+                            result.append(ch[++i]);
+                        }
                         continue;
                     }
                 }
