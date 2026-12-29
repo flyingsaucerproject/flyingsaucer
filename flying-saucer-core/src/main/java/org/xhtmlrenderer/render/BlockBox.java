@@ -81,6 +81,7 @@ import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_100;
 import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_400;
 import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_700;
 import static org.xhtmlrenderer.css.constants.IdentValue.FONT_WEIGHT_900;
+import static org.xhtmlrenderer.css.constants.IdentValue.INHERIT;
 import static org.xhtmlrenderer.css.constants.IdentValue.LIGHTER;
 import static org.xhtmlrenderer.css.constants.IdentValue.NONE;
 import static org.xhtmlrenderer.css.constants.IdentValue.SQUARE;
@@ -417,7 +418,6 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             return;
         }
 
-        restyleListItemText(c);
         CalculatedStyle style = textMarkerStyle(c);
         FSFont font = style.getFSFont(c);
         boolean enlarged = isEnlargedMarker(c, font);
@@ -445,41 +445,6 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         }
     }
 
-    // Reflow rebuilds lines from InlineBoxes. An inline can span anonymous blocks,
-    // so use its element's updated style even if its opening tag is in another block.
-    private void restyleListItemText(LayoutContext c) {
-        if (getChildrenContentType() == ContentType.INLINE) {
-            for (Styleable child : getInlineContent()) {
-                if (child instanceof InlineBox text) {
-                    restyleText(c, text);
-                }
-            }
-        } else {
-            for (Box child : getChildren()) {
-                if (child instanceof BlockBox block && block.getMarkerData() == null) {
-                    block.restyleListItemText(c);
-                }
-            }
-        }
-    }
-
-    private void restyleText(LayoutContext c, InlineBox text) {
-        Element element = text.getElement();
-        CalculatedStyle style = element == null ? getStyle().createAnonymousStyle(IdentValue.INLINE) :
-                c.getSharedContext().getStyle(element);
-        String pseudo = text.getPseudoElementOrClass();
-        if (element != null && pseudo != null) {
-            CascadedStyle declarations = c.getCss().getPseudoElementStyle(element, pseudo);
-            if (declarations != null) {
-                style = style.deriveStyle(declarations);
-            }
-        }
-        if (style.isInline()) {
-            text.setStyle(style);
-            text.applyTextTransform();
-        }
-    }
-
     @CheckReturnValue
     CalculatedStyle textMarkerStyle(CssContext c) {
         Element element = getElement();
@@ -500,8 +465,11 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             });
         }
         IdentValue weight = marker.getIdent(FONT_WEIGHT);
-        if (weight == BOLDER || weight == LIGHTER) {
-            IdentValue resolved = relativeMarkerWeight(getStyle().getIdent(FONT_WEIGHT), weight);
+        IdentValue item = getStyle().getIdent(FONT_WEIGHT);
+        boolean relative = weight == BOLDER || weight == LIGHTER;
+        if (relative || (weight == null || weight == INHERIT) && (item == BOLDER || item == LIGHTER)) {
+            IdentValue absolute = itemWeight(c, element, getStyle());
+            IdentValue resolved = relative ? relativeMarkerWeight(absolute, weight) : absolute;
             marker = CascadedStyle.createLayoutStyle(marker, new PropertyDeclaration[] {
                     createLayoutPropertyDeclaration(FONT_WEIGHT, resolved)
             });
@@ -509,14 +477,27 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         return getStyle().deriveStyle(marker);
     }
 
+    // Inherited relative keywords survive in CalculatedStyle. Apply each keyword
+    // only where it was declared, including when two ancestors specify the same one.
+    private static IdentValue itemWeight(CssContext c, Element element, CalculatedStyle style) {
+        IdentValue weight = style.getIdent(FONT_WEIGHT);
+        if (weight != BOLDER && weight != LIGHTER) {
+            return weight;
+        }
+        CalculatedStyle parent = style.getParent();
+        IdentValue inherited = parent != null && element.getParentNode() instanceof Element ancestor ?
+                itemWeight(c, ancestor, parent) : FONT_WEIGHT_400;
+        IdentValue declared = c.getCss().getCascadedStyle(element, false).getIdent(FONT_WEIGHT);
+        return declared == BOLDER || declared == LIGHTER ? relativeMarkerWeight(inherited, declared) : inherited;
+    }
+
     // CSS Fonts 4, relative weights for the 100-step weights supported by the parser.
     private static IdentValue relativeMarkerWeight(IdentValue parent, IdentValue weight) {
         return switch (parent.toString()) {
             case "100", "200", "300" -> weight == BOLDER ? FONT_WEIGHT_400 : FONT_WEIGHT_100;
-            case "normal", "400", "500" -> weight == BOLDER ? FONT_WEIGHT_700 : FONT_WEIGHT_100;
             case "600", "bold", "700" -> weight == BOLDER ? FONT_WEIGHT_900 : FONT_WEIGHT_400;
             case "800", "900" -> weight == BOLDER ? FONT_WEIGHT_900 : FONT_WEIGHT_700;
-            default -> weight; // The item itself still has a relative weight.
+            default -> weight == BOLDER ? FONT_WEIGHT_700 : FONT_WEIGHT_100; // normal, 400, 500
         };
     }
 
@@ -702,7 +683,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             getReplacedElement().detach(c);
             setReplacedElement(null);
         }
-        if (getChildrenContentType() == ContentType.INLINE) {
+        if (getChildrenContentType() == UNKNOWN) {
+            // A display change invalidated the source boxes as well as the lines.
+            _inlineContent = null;
+            nowrapSegments = null;
+            removeAllChildren();
+        } else if (getChildrenContentType() == ContentType.INLINE) {
             removeAllChildren();
         }
 

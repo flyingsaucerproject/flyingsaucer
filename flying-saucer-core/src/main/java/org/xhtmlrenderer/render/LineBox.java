@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.constants.IdentValue;
+import org.xhtmlrenderer.css.newmatch.CascadedStyle;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CssContext;
@@ -728,14 +729,21 @@ public class LineBox extends Box implements InlinePaintable {
         Element e = parent.getElement();
         if (e != null) {
             CalculatedStyle style = c.getSharedContext().getStyle(e, true);
-            MarkerData marker = parent instanceof BlockBox item ? item.getMarkerData() : null;
-            if (marker != null && marker.getTextMarker() != null) {
-                // Only direct anonymous text inherits the item style. A ::first-line rule
-                // gives the text a different style parent, which must survive a repaint.
+            if (inNumberedItem(parent)) {
+                // Bare text can inherit through an anonymous block or the first line.
+                CalculatedStyle previous = getStyle().getParent();
+                CascadedStyle firstLine = isFirstLine() && parent instanceof BlockBox block ?
+                        block.getFirstLineStyle() : null;
                 for (Box child : getChildren()) {
-                    if (child instanceof InlineLayoutBox && child.getElement() == null &&
-                            child.getStyle().getParent() == getStyle().getParent()) {
-                        child.setStyle(style.createAnonymousStyle(IdentValue.INLINE));
+                    if (child instanceof InlineLayoutBox && child.getElement() == null) {
+                        CalculatedStyle inherited = child.getStyle().getParent();
+                        if (inherited == previous || parent instanceof AnonymousBlockBox &&
+                                previous != null && inherited == previous.getParent()) {
+                            child.setStyle(style.createAnonymousStyle(IdentValue.INLINE));
+                        } else if (firstLine != null && previous != null && inherited == previous.deriveStyle(firstLine)) {
+                            // Keep the first-line declarations, but inherit from the new item style.
+                            child.setStyle(style.deriveStyle(firstLine).createAnonymousStyle(IdentValue.INLINE));
+                        }
                     }
                 }
             }
@@ -743,6 +751,15 @@ public class LineBox extends Box implements InlinePaintable {
         }
 
         restyleChildren(c);
+    }
+
+    private static boolean inNumberedItem(Box parent) {
+        for (Box box = parent; box != null; box = box.getParent()) {
+            if (box instanceof BlockBox block && block.getMarkerData() != null) {
+                return block.getMarkerData().getTextMarker() != null;
+            }
+        }
+        return false;
     }
 
     public boolean isContainsVisibleContent() {
