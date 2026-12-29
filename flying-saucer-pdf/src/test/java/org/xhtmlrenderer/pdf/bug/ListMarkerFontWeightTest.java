@@ -203,6 +203,19 @@ class ListMarkerFontWeightTest {
         assertThat(emulatedBoldText(pdf)).contains("1.", "2.").doesNotContain("A", "B");
     }
 
+    @ParameterizedTest
+    @CsvSource({"400, bolder, bolder, Times-Bold", "900, lighter, lighter, Times-Roman",
+            "900, lighter, inherit, Times-Bold", "lighter, inherit, bolder, Times-Roman"})
+    void markerWeightUsesTheComputedItemWeight(String parent, String item, String marker, String expected) throws IOException {
+        Map<String, TextPosition> glyphs = renderGlyphs("""
+                ol { font-weight: %s; }
+                li { font-weight: %s; }
+                li::marker { font-weight: %s; }
+                """.formatted(parent, item, marker), LIST);
+
+        assertThat(glyphs.get("1").getFont().getName()).isEqualTo(expected);
+    }
+
     private static Map<String, TextPosition> renderGlyphs(String css, String body) throws IOException {
         String page = """
             <html><head><style>body { font-family: serif; } %s</style></head>

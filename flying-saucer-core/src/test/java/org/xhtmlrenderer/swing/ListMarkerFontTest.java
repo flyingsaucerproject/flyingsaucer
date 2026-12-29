@@ -4,6 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.xhtmlrenderer.context.AWTFontResolver;
+import org.xhtmlrenderer.css.value.FontSpecification;
+import org.xhtmlrenderer.layout.SharedContext;
+import org.xhtmlrenderer.render.FSFont;
+import org.xhtmlrenderer.resource.XMLResource;
 import org.xhtmlrenderer.simple.XHTMLPanel;
 import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 
@@ -11,6 +16,7 @@ import javax.swing.text.JTextComponent;
 import java.awt.Graphics2D;
 import java.awt.event.HierarchyEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -54,6 +60,98 @@ class ListMarkerFontTest {
         HoverListener listener = new HoverListener();
         listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById("item")));
         assertThat(mismatch(paint(panel), hovered)).isEqualTo(-1);
+        listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById("away")));
+        assertThat(mismatch(paint(panel), normal)).isEqualTo(-1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<p>Text</p>", "Start<p>Text</p>End"})
+    void bareTextInChildBlocksChangesColorWithoutReflow(String content) {
+        assertHoverMatchesStatic(content, "li:hover { color: red; }", "item", false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<p><span>Sibling</span></p><ol><li>Text</li></ol>",
+            "<ol><li>Text<ul><li><span>Nested</span></li></ul></li></ol>"
+    })
+    void markerReflowPreservesSiblingAndNestedStyles(String content) {
+        assertHoverMatchesStatic("<div id='wrap'>" + content + "</div>", """
+                p, ul { margin: 0; }
+                div:hover { font-weight: bold; }
+                div:hover > ol > li::marker { font-size: 4em; }
+                """, "wrap", true);
+    }
+
+    @Test
+    void markerReflowPreservesBackgroundInsideInlineBlock() {
+        assertHoverMatchesStatic("Label <span><em>Text</em></span>", """
+                span { display: inline-block; }
+                li:hover em { background-color: green; }
+                li:hover::marker { font-size: 4em; }
+                """, "item", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"inline-block, inline", "inline, inline-block"})
+    void markerReflowRebuildsChangedInlineBoxes(String initial, String hovered) {
+        assertHoverMatchesStatic("Label <span>Text</span>", """
+                span { display: %s; width: 100px; background-color: green; }
+                li:hover span { display: %s; }
+                li:hover::marker { font-size: 4em; }
+                """.formatted(initial, hovered), "item", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "inside, Label <span>Tail</span>",
+            "outside, Label <span>Tail</span>",
+            "inside, Label<p><span><em>Tail</em></span></p>"
+    })
+    void markerReflowRestoresHiddenTextOnEveryExit(String position, String content) {
+        String css = "ol { list-style-position: " + position + "; } span { color: blue; }";
+        String rules = """
+                li:hover::marker { font-size: 4em; }
+                li:hover span { display: none; }
+                li:hover em { color: red; }
+                """;
+        int[] shown = paint(panel(css, content));
+        int[] hidden = paint(panel(css + rules.replace(":hover", ""), content));
+        assertThat(bluePixels(shown)).isPositive();
+        assertThat(bluePixels(hidden)).isZero();
+
+        XHTMLPanel panel = panel(css + rules, content);
+        assertThat(mismatch(paint(panel), shown)).isEqualTo(-1);
+        HoverListener listener = new HoverListener();
+        for (int i = 0; i < 2; i++) {
+            listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById("item")));
+            assertThat(mismatch(paint(panel), hidden)).isEqualTo(-1);
+            listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById("away")));
+            assertThat(mismatch(paint(panel), shown)).isEqualTo(-1);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inside", "outside"})
+    void bareFirstLineInheritsHoverColorWithoutLosingItalics(String position) {
+        assertHoverMatchesStatic("Alice", """
+                li { list-style-position: %s; }
+                li::first-line { font-style: italic; }
+                li:hover { color: red; }
+                """.formatted(position), "item", false);
+    }
+
+    private static void assertHoverMatchesStatic(String content, String rules, String target, boolean reflow) {
+        String css = "ol { list-style-position: inside; }" + rules;
+        XHTMLPanel panel = panel(css, content);
+        int[] normal = paint(panel);
+        int[] hovered = paint(panel(css.replace(":hover", ""), content));
+        assertThat(mismatch(normal, hovered)).isNotNegative();
+        var layout = panel.getLayoutContext();
+        HoverListener listener = new HoverListener();
+        listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById(target)));
+        assertThat(mismatch(paint(panel), hovered)).isEqualTo(-1);
+        assertThat(panel.getLayoutContext() != layout).isEqualTo(reflow);
         listener.onMouseOver(panel, requireNonNull(panel.getSharedContext().getBoxById("away")));
         assertThat(mismatch(paint(panel), normal)).isEqualTo(-1);
     }
@@ -166,6 +264,43 @@ class ListMarkerFontTest {
         String css = "li { font-weight: " + parent + "; } li::marker { font-weight: %s; }";
         int[] actual = paint(panel(css.formatted(relative)));
         assertThat(mismatch(actual, paint(panel(css.formatted(expected))))).isEqualTo(-1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"400, bolder, bolder, 900", "900, lighter, lighter, 400",
+            "900, lighter, inherit, 700", "lighter, inherit, bolder, 400"})
+    void markerWeightResolvesEachRelativeDeclarationOnce(String parent, String item, String marker, String expected) {
+        String html = """
+                <html><head><style>
+                  ol { font-weight: %s; }
+                  li { font-weight: %s; }
+                  li::marker { font-size: 31px; font-weight: %s; }
+                </style></head><body><ol><li>A</li></ol></body></html>
+                """.formatted(parent, item, marker);
+        // The same physical face can serve both 700 and 900. Check the weight sent to Swing.
+        var weights = new ArrayList<String>();
+        var resolver = new AWTFontResolver() {
+            @Override
+            public FSFont resolveFont(SharedContext context, FontSpecification spec) {
+                if (spec.size() == 31) {
+                    weights.add(spec.fontWeight().toString());
+                }
+                return super.resolveFont(context, spec);
+            }
+        };
+        var context = new SharedContext(new NaiveUserAgent(), resolver, new SwingReplacedElementFactory(),
+                new Java2DTextRenderer(), 96, 1);
+        context.setPrint(false);
+        RootPanel panel = new RootPanel(context);
+        panel.setSize(400, 300);
+        panel.setDocument(XMLResource.load(html).getDocument(), null, new XhtmlNamespaceHandler());
+        Graphics2D graphics = new BufferedImage(1, 1, TYPE_INT_RGB).createGraphics();
+        try {
+            panel.doDocumentLayout(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        assertThat(weights).containsOnly(expected);
     }
 
     private static XHTMLPanel panel(String rules) {

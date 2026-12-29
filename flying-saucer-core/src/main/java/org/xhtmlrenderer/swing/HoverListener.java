@@ -24,12 +24,21 @@ import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xhtmlrenderer.context.StyleReference;
+import org.xhtmlrenderer.css.constants.IdentValue;
+import org.xhtmlrenderer.css.newmatch.CascadedStyle;
+import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
 import org.xhtmlrenderer.layout.PaintingInfo;
+import org.xhtmlrenderer.layout.Styleable;
+import org.xhtmlrenderer.render.AnonymousBlockBox;
+import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.Box;
+import org.xhtmlrenderer.render.InlineBox;
 
 import java.awt.*;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * A HoverListener is used to respond to a mouse hovering over a Box in a {@link org.xhtmlrenderer.swing.BasicPanel}.
@@ -39,6 +48,7 @@ import java.awt.*;
 public class HoverListener extends DefaultFSMouseListener {
     @Nullable
     private Box _previouslyHovered;
+    private final Set<BlockBox> rebuiltOnHover = new HashSet<>();
 
     @Override
     public void onMouseOut(BasicPanel panel, Box box) {
@@ -68,6 +78,7 @@ public class HoverListener extends DefaultFSMouseListener {
         boolean targetedRepaint = true;
         Rectangle repaintRegion = null;
 
+        Box previous = _previouslyHovered;
         // If we moved out of the old block then un-style it
         if (_previouslyHovered != null) {
             needRepaint = true;
@@ -109,6 +120,19 @@ public class HoverListener extends DefaultFSMouseListener {
         if (needRepaint) {
             Layer root = c.getRootLayer();
             if (root != null && root.isRequiresLayout()) {
+                // Both hover targets have finished restyling. A marker can cause lines
+                // outside its own item to be reconstructed too.
+                // display:none leaves no box to restyle on exit. Refresh the omitted
+                // descendants before BoxBuilder reads their cached styles again.
+                for (BlockBox owner : rebuiltOnHover) {
+                    refreshDescendants(c, owner.getElement());
+                    owner.setChildrenContentType(BlockBox.ContentType.UNKNOWN);
+                }
+                rebuiltOnHover.clear();
+                if (previous != _previouslyHovered) {
+                    prepareReflow(c, previous, false);
+                }
+                prepareReflow(c, _previouslyHovered, true);
                 targetedRepaint = false;
             }
             if (targetedRepaint) {
@@ -117,6 +141,66 @@ public class HoverListener extends DefaultFSMouseListener {
                 panel.repaint();
             }
         }
+    }
+
+    private static void refreshDescendants(LayoutContext c, @Nullable Element parent) {
+        if (parent == null) {
+            return;
+        }
+        for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element child && !c.getSharedContext().getStyle(child, true).isDisplayNone()) {
+                refreshDescendants(c, child);
+            }
+        }
+    }
+
+    private void prepareReflow(LayoutContext c, @Nullable Box target, boolean entering) {
+        if (!(target instanceof BlockBox block)) {
+            return;
+        }
+        if (block.getChildrenContentType() == BlockBox.ContentType.BLOCK) {
+            for (Box child : block.getChildren()) {
+                prepareReflow(c, child, entering);
+            }
+        } else if (block.getChildrenContentType() == BlockBox.ContentType.INLINE) {
+            for (Styleable child : block.getInlineContent()) {
+                if (child instanceof InlineBox text && restyleText(c, block, text)) {
+                    continue;
+                }
+                if (child instanceof BlockBox nested && !nested.getStyle().isInline() &&
+                        nested.getStyle().isLaidOutInInlineContext()) {
+                    prepareReflow(c, nested, entering);
+                    continue;
+                }
+                // Inline text and inline-blocks use different source types. Rebuild
+                // only the owning element's children after the old lines are reset.
+                BlockBox owner = block instanceof AnonymousBlockBox ? (BlockBox) block.getParent() : block;
+                owner.setChildrenContentType(BlockBox.ContentType.UNKNOWN);
+                if (entering) {
+                    rebuiltOnHover.add(owner);
+                }
+                return;
+            }
+        }
+    }
+
+    private static boolean restyleText(LayoutContext c, BlockBox block, InlineBox text) {
+        Element element = text.getElement();
+        CalculatedStyle style = element == null ? block.getStyle().createAnonymousStyle(IdentValue.INLINE) :
+                c.getSharedContext().getStyle(element);
+        String pseudo = text.getPseudoElementOrClass();
+        if (element != null && pseudo != null) {
+            CascadedStyle declarations = c.getCss().getPseudoElementStyle(element, pseudo);
+            if (declarations != null) {
+                style = style.deriveStyle(declarations);
+            }
+        }
+        if (!style.isInline()) {
+            return false;
+        }
+        text.setStyle(style);
+        text.applyTextTransform();
+        return true;
     }
 
     // look up the Element that corresponds to the Box we are hovering over
@@ -147,5 +231,6 @@ public class HoverListener extends DefaultFSMouseListener {
     @Override
     public void reset() {
         _previouslyHovered = null;
+        rebuiltOnHover.clear();
     }
 }
