@@ -24,6 +24,7 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 import org.xhtmlrenderer.css.constants.IdentValue;
+import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CalculatedStyle.Edge;
@@ -75,6 +76,9 @@ public final class InlineLayoutBox extends Box implements InlinePaintable, Inlin
 
     @Nullable
     private List<TextDecoration> _textDecorations;
+
+    @Nullable
+    private FSColor _textColorOverride;
 
     private final int _containingBlockWidth;
 
@@ -139,9 +143,19 @@ public final class InlineLayoutBox extends Box implements InlinePaintable, Inlin
             b.initContainingLayer(c);
         } else if (child instanceof InlineText inlineText) {
             inlineText.setParent(this);
+            if (getElement() == null && inlineText.getTextNode() != null && getParent() instanceof LineBox line &&
+                    c.isInteractive() && !c.isPrint()) {
+                _textColorOverride = line.bareTextColorOverride(c, getStyle());
+            }
         } else {
             throw new IllegalArgumentException("Inline child of type " + child.getClass().getName() + " not supported");
         }
+    }
+
+    @Nullable
+    FSColor textColor(RenderingContext c) {
+        return _textColorOverride != null && c.isInteractive() && !c.isPrint()
+                ? _textColorOverride : getStyle().getColor();
     }
 
     public List<InlineChild> getInlineChildren() {
@@ -911,6 +925,7 @@ public final class InlineLayoutBox extends Box implements InlinePaintable, Inlin
 
     @Override
     public void restyle(LayoutContext c) {
+        _textColorOverride = null;
         super.restyle(c);
         calculateTextDecoration(c);
     }

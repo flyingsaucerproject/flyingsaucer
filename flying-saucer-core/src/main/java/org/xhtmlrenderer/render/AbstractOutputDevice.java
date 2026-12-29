@@ -62,7 +62,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
         String text = inlineText.getSubstring();
 
         if (text != null && !text.isEmpty()) {
-            setColor(iB.getStyle().getColor());
+            setColor(iB.textColor(c));
             setFont((FontType) iB.getStyle().getFSFont(c));
             setFontSpecification(iB.getStyle().getFontSpecification());
             JustificationInfo info = justificationInfo(c, inlineText);

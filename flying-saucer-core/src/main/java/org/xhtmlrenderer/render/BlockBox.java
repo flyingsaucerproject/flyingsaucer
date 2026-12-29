@@ -406,13 +406,13 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
     }
 
     private static TextMarker measureMarker(LayoutContext c, String text, FSFont font, boolean enlarged) {
-        return new TextMarker(text, c.getTextRenderer().getWidth(c.getFontContext(), font, text), enlarged);
+        int width = c.getTextRenderer().getWidth(c.getFontContext(), font, text);
+        return new TextMarker(text, width, enlarged, font);
     }
 
     @Override
     public void restyle(LayoutContext c) {
         TextMarker marker = _markerData == null ? null : _markerData.getTextMarker();
-        FSFont previous = marker == null ? null : textMarkerStyle(c).getFSFont(c);
         super.restyle(c);
         if (marker == null) {
             return;
@@ -421,7 +421,8 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         CalculatedStyle style = textMarkerStyle(c);
         FSFont font = style.getFSFont(c);
         boolean enlarged = isEnlargedMarker(c, font);
-        if (font.equals(previous) && marker.isEnlarged() == enlarged) {
+        // An ancestor may already have changed how an inherited relative weight resolves.
+        if (marker.wasMeasuredWith(font) && marker.isEnlarged() == enlarged) {
             return;
         }
 

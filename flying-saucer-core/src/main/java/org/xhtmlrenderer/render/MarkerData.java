@@ -151,15 +151,21 @@ public class MarkerData {
         private final String _text;
         private final int _layoutWidth;
         private final boolean _enlarged;
+        private final @Nullable FSFont _measuredFont;
 
         public TextMarker(String text, int width) {
-            this(text, width, false);
+            this(text, width, false, null);
         }
 
-        TextMarker(String text, int width, boolean enlarged) {
+        TextMarker(String text, int width, boolean enlarged, @Nullable FSFont measuredFont) {
             _text = text;
             _layoutWidth = width;
             _enlarged = enlarged;
+            _measuredFont = measuredFont;
+        }
+
+        boolean wasMeasuredWith(FSFont font) {
+            return font.equals(_measuredFont);
         }
 
         public boolean isEnlarged() {
