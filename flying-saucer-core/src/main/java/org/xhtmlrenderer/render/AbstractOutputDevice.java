@@ -306,6 +306,12 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
                 backgroundImage = (T) scaleBackgroundImage(c, style, localBGImageContainer, backgroundImage);
             }
 
+            // "background-size" can make the image empty: nothing to draw, and tiling would never end
+            if (backgroundImage.getWidth() == 0 || backgroundImage.getHeight() == 0) {
+                setClip(oldclip);
+                return;
+            }
+
             float imageWidth = backgroundImage.getWidth();
             float imageHeight = backgroundImage.getHeight();
 

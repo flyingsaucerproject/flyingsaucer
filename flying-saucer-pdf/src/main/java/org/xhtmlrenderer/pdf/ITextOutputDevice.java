@@ -1195,16 +1195,15 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
     @Override
     public void drawImage(FSImage fsImage, int x, int y) {
+        if (fsImage.getHeight() <= 0 || fsImage.getWidth() <= 0) {
+            return;
+        }
         if (fsImage instanceof PDFAsImage pdfAsImage) {
             drawPDFAsImage(pdfAsImage, x, y);
         } else if (fsImage instanceof SvgImage svgImage && svgImage.isDrawableAsVector()) {
             drawSvgImage(svgImage, x, y);
         } else if (fsImage instanceof ITextFSImage iTextImage) {
             Image image = iTextImage.getImage();
-
-            if (fsImage.getHeight() <= 0 || fsImage.getWidth() <= 0) {
-                return;
-            }
 
             AffineTransform at = AffineTransform.getTranslateInstance(x, y);
             at.translate(0, fsImage.getHeight());
@@ -1234,10 +1233,6 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     }
 
     private void drawSvgImage(SvgImage image, int x, int y) {
-        if (image.getHeight() <= 0 || image.getWidth() <= 0) {
-            return;
-        }
-
         float width = image.getWidth() / _dotsPerPoint;
         float height = image.getHeight() / _dotsPerPoint;
         PdfTemplate template = _currentPage.createTemplate(width, height);

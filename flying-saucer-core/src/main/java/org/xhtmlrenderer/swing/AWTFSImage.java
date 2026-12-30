@@ -73,6 +73,9 @@ public abstract class AWTFSImage implements FSImage {
         public AWTFSImage scale(int width, int height) {
             Size size = new Size(getWidth(), getHeight());
             Size targetSize = size.scale(width, height);
+            if (targetSize.isEmpty()) {
+                return new NullImage(targetSize);
+            }
             if (!targetSize.equals(size)) {
                 return new NewAWTFSImage(ImageUtil.getScaledInstance(img, targetSize.width(), targetSize.height()));
             }
@@ -80,17 +83,27 @@ public abstract class AWTFSImage implements FSImage {
         }
     }
 
+    /**
+     * An image with nothing to paint: either missing, or scaled to zero width and/or height
+     * (which is not possible with {@link BufferedImage}).
+     */
     static final class NullImage extends AWTFSImage {
-        private static final BufferedImage EMPTY_IMAGE = ImageUtil.createTransparentImage(1, 1);
+        static final BufferedImage EMPTY_IMAGE = ImageUtil.createTransparentImage(1, 1);
+
+        private final Size size;
+
+        NullImage(Size size) {
+            this.size = size;
+        }
 
         @Override
         public int getWidth() {
-            return 0;
+            return size.width();
         }
 
         @Override
         public int getHeight() {
-            return 0;
+            return size.height();
         }
 
         @CheckReturnValue

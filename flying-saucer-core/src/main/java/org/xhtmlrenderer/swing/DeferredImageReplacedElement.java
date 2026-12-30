@@ -29,6 +29,8 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.logging.Level;
 
+import static org.xhtmlrenderer.swing.AWTFSImage.NullImage.EMPTY_IMAGE;
+
 
 /**
  * An DeferredImageReplacedElement is a {@link org.xhtmlrenderer.extend.ReplacedElement} that contains a {@link java.awt.Image}
@@ -42,9 +44,9 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
     private Point _location = new Point(0, 0);
 
     private final RepaintListener repaintListener;
-    /** Size of the placeholder shown until the image is loaded */
-    private final Size placeholderSize;
-    /** Requested size of the loaded image; -1 means "not specified, preserve the aspect ratio", 0 is replaced by 1 */
+    /** Size of the placeholder until the image is loaded, then size of the image */
+    private Size size;
+    /** Requested size of the loaded image; -1 means "not specified, preserve the aspect ratio" */
     private final int requestedWidth;
     private final int requestedHeight;
 
@@ -64,20 +66,20 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
         _loaded = false;
         this.repaintListener = repaintListener;
         _doScaleImage = w != -1 || h != -1;
-        placeholderSize = new Size(Math.max(1, w), Math.max(1, h));
-        requestedWidth = w == -1 ? -1 : placeholderSize.width();
-        requestedHeight = h == -1 ? -1 : placeholderSize.height();
-        _image = ImageUtil.createCompatibleBufferedImage(placeholderSize);
+        requestedWidth = w;
+        requestedHeight = h;
+        size = new Size(w == -1 ? 1 : w, h == -1 ? 1 : h);
+        _image = size.isEmpty() ? EMPTY_IMAGE : ImageUtil.createCompatibleBufferedImage(size);
     }
 
     @Override
     public int getIntrinsicHeight() {
-        return  _loaded ? _image.getHeight(null) : placeholderSize.height();
+        return size.height();
     }
 
     @Override
     public int getIntrinsicWidth() {
-        return _loaded ? _image.getWidth(null) : placeholderSize.width();
+        return size.width();
     }
 
     @Override
@@ -97,11 +99,8 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
     public Image getImage() {
         if (!_loaded && _imageResource.isLoaded()) {
             BufferedImage image = ((AWTFSImage) _imageResource.getImage()).getImage();
-            if (_doScaleImage) {
-                Size size = new Size(image.getWidth(), image.getHeight()).scale(requestedWidth, requestedHeight);
-                image = ImageUtil.getScaledInstance(image, size.width(), size.height());
-            }
-            _image = image;
+            size = new Size(image.getWidth(), image.getHeight()).scale(requestedWidth, requestedHeight);
+            _image = size.isEmpty() ? EMPTY_IMAGE : ImageUtil.getScaledInstance(image, size.width(), size.height());
             _loaded = true;
             XRLog.load(Level.FINE, "Icon: replaced image " + _imageResource.getImageUri() + ", repaint requested");
             SwingUtilities.invokeLater(() -> repaintListener.repaintRequested(_doScaleImage));
