@@ -60,7 +60,8 @@ public class MutableFSImage extends AWTFSImage {
     }
 
     /**
-     * Does nothing: the image is scaled by {@link ImageLoadWorker} once it's loaded.
+     * Does nothing, even after the image is loaded. To get a scaled image, request the needed size from
+     * {@link ImageResourceLoader#get(String, int, int)}.
      */
     @CheckReturnValue
     @Override

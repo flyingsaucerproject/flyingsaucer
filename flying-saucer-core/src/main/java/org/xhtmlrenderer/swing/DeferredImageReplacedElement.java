@@ -44,7 +44,7 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
     private final RepaintListener repaintListener;
     /** Size of the placeholder shown until the image is loaded */
     private final Size placeholderSize;
-    /** Requested size of the loaded image; -1 means "not specified, preserve the aspect ratio" */
+    /** Requested size of the loaded image; -1 means "not specified, preserve the aspect ratio", 0 is replaced by 1 */
     private final int requestedWidth;
     private final int requestedHeight;
 

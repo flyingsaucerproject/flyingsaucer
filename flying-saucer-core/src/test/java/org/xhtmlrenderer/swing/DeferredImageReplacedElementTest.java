@@ -19,6 +19,8 @@ class DeferredImageReplacedElementTest {
         "60, 70, 60, 70",
         "-1, -1, 200, 100",
         "0, 50, 1, 50",
+        "0, 0, 1, 1",
+        "-1, 0, 2, 1",
     })
     void scalesLoadedImageToRequestedSize(int width, int height, int expectedWidth, int expectedHeight) throws Exception {
         var image = new MutableFSImage(NO_OP_REPAINT_LISTENER);
