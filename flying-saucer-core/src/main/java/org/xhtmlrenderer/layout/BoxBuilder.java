@@ -164,7 +164,7 @@ public class BoxBuilder {
             return;
         }
         CalculatedStyle style = c.getSharedContext().getStyle(parent.getElement());
-        CounterSnapshot counters = parent.getCounterSnapshot();
+        CounterSnapshot counters = parent.counterSnapshot();
         if (counters == null) {
             parent.setCounterSnapshot(c.saveCounters(style));
         } else {

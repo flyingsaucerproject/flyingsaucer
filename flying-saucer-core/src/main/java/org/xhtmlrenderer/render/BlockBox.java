@@ -508,7 +508,7 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
 
     @Nullable
     @CheckReturnValue
-    public CounterSnapshot getCounterSnapshot() {
+    public CounterSnapshot counterSnapshot() {
         return _counterSnapshot;
     }
 
