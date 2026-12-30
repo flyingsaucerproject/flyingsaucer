@@ -279,7 +279,7 @@ public class CSSParser {
                             // up unresolved. This will be fixed in a later release by passing Stylesheet info
                             // all the way down to the UAC so that the end user can code for it
                             try {
-                                URI parent = new URI(stylesheet.getURI());
+                                URI parent = new URI(toHierarchicalClasspathUri(stylesheet.getURI()));
                                 String tokenValue = getTokenValue(t);
                                 uri = parent.resolve(tokenValue).toString();
                             } catch (URISyntaxException use) {
@@ -2106,6 +2106,15 @@ public class CSSParser {
             }
             default -> _lexer.yytext();
         };
+    }
+
+    /**
+     * {@code classpath:css/main.css} is an opaque URI, and nothing can be resolved against it.
+     * {@code classpath:/css/main.css} is the same resource, but can be used as a base URI.
+     */
+    private String toHierarchicalClasspathUri(String uri) {
+        return uri.startsWith("classpath:") && !uri.startsWith("classpath:/") ?
+            uri.replaceFirst("classpath:", "classpath:/") : uri;
     }
 
     private String getPartBeforeFirstSlash(String uri) {
