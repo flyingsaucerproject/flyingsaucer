@@ -59,10 +59,12 @@ public class MutableFSImage extends AWTFSImage {
         return img.getHeight(null);
     }
 
+    /**
+     * Does nothing: the image is scaled by {@link ImageLoadWorker} once it's loaded.
+     */
     @CheckReturnValue
     @Override
-    public synchronized MutableFSImage scale(int width, int height) {
-        img.getScaledInstance(width, height, Image.SCALE_DEFAULT);
+    public MutableFSImage scale(int width, int height) {
         return this;
     }
 

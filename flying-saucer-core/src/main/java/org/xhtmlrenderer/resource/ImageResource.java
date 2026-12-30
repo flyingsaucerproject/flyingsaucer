@@ -55,6 +55,10 @@ public class ImageResource extends AbstractResource {
         return _imageUri;
     }
 
+    /**
+     * @deprecated Not used by Flying Saucer anymore
+     */
+    @Deprecated
     public boolean hasDimensions(final int width, final int height) {
         return isLoaded() &&
                 _img instanceof AWTFSImage image &&

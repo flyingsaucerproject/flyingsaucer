@@ -20,6 +20,7 @@
 package org.xhtmlrenderer.swing;
 
 import org.xhtmlrenderer.extend.ReplacedElement;
+import org.xhtmlrenderer.extend.Size;
 import org.xhtmlrenderer.util.Configuration;
 import org.xhtmlrenderer.util.ImageUtil;
 
@@ -50,38 +51,17 @@ public class InstantImageReplacedElement implements ImageReplacedElement {
      * @param targetHeight The height we'd like the image to have, in pixels.
      */
     public InstantImageReplacedElement(final Image image, final int targetWidth, final int targetHeight) {
-        if (targetWidth > 0 || targetHeight > 0) {
-            int w = image.getWidth(null);
-            int h = image.getHeight(null);
+        Size size = new Size(image.getWidth(null), image.getHeight(null));
+        Size targetSize = size.scale(targetWidth, targetHeight);
 
-            int newW = targetWidth;
-            int newH = targetHeight;
-
-            if (newW == -1) {
-                newW = (int) (w * ((double) newH / h));
-            }
-
-            if (newH == -1) {
-                newH = (int) (h * ((double) newW / w));
-            }
-
-            if (w != newW || h != newH) {
-                if (image instanceof BufferedImage bufferedImage) {
-                    _image = ImageUtil.getScaledInstance(bufferedImage, newW, newH);
-                } else {
-                    String scalingType = Configuration.valueFor("xr.image.scale", "HIGH").trim();
-
-                    if (scalingType.equalsIgnoreCase("HIGH") || scalingType.equalsIgnoreCase("MID")) {
-                        _image = image.getScaledInstance(newW, newH, Image.SCALE_SMOOTH);
-                    } else {
-                        _image = image.getScaledInstance(newW, newH, Image.SCALE_FAST);
-                    }
-                }
-            } else {
-                _image = image;
-            }
-        } else {
+        if (targetSize.equals(size)) {
             _image = image;
+        } else if (image instanceof BufferedImage bufferedImage) {
+            _image = ImageUtil.getScaledInstance(bufferedImage, targetSize.width(), targetSize.height());
+        } else {
+            String scalingType = Configuration.valueFor("xr.image.scale", "HIGH").trim();
+            boolean smooth = scalingType.equalsIgnoreCase("HIGH") || scalingType.equalsIgnoreCase("MID");
+            _image = image.getScaledInstance(targetSize.width(), targetSize.height(), smooth ? Image.SCALE_SMOOTH : Image.SCALE_FAST);
         }
     }
 

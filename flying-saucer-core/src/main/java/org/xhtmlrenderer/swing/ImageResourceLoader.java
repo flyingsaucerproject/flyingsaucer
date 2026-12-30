@@ -4,7 +4,6 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.xhtmlrenderer.extend.FSImage;
 import org.xhtmlrenderer.resource.ImageResource;
-import org.xhtmlrenderer.util.Configuration;
 import org.xhtmlrenderer.util.IOUtil;
 import org.xhtmlrenderer.util.ImageUtil;
 import org.xhtmlrenderer.util.XRLog;
@@ -19,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Level;
 
+import static org.xhtmlrenderer.util.Configuration.isTrue;
+import static org.xhtmlrenderer.util.Configuration.valueAsInt;
 import static org.xhtmlrenderer.util.ImageUtil.isEmbeddedBase64Image;
 
 public class ImageResourceLoader {
@@ -40,23 +41,30 @@ public class ImageResourceLoader {
     }
 
     public ImageResourceLoader(int cacheSize, RepaintListener repaintListener) {
-        this._imageCacheCapacity = cacheSize;
-        this._useBackgroundImageLoading = Configuration.isTrue("xr.image.background.loading.enable", false);
+        this(cacheSize, repaintListener, isTrue("xr.image.background.loading.enable", false) ? startBackgroundLoading() : null);
+    }
 
-        if (_useBackgroundImageLoading) {
-            this._loadQueue = new ImageLoadQueue();
-            final int workerCount = Configuration.valueAsInt("xr.image.background.workers", 5);
-            for (int i = 0; i < workerCount; i++) {
-                new ImageLoadWorker(_loadQueue).start();
-            }
-        } else {
-            this._loadQueue = null;
-        }
+    /**
+     * @param loadQueue queue for loading images in background, or null to load all images immediately
+     */
+    ImageResourceLoader(int cacheSize, RepaintListener repaintListener, @Nullable ImageLoadQueue loadQueue) {
+        this._imageCacheCapacity = cacheSize;
+        this._useBackgroundImageLoading = loadQueue != null;
+        this._loadQueue = loadQueue;
 
         // note we do *not* override removeEldestEntry() here--users of this class must call shrinkImageCache().
         // that's because we don't know when is a good time to flush the cache
         this._imageCache = new LinkedHashMap<>(cacheSize, 0.75f, true);
         this._repaintListener = repaintListener;
+    }
+
+    private static ImageLoadQueue startBackgroundLoading() {
+        ImageLoadQueue queue = new ImageLoadQueue();
+        int workerCount = valueAsInt("xr.image.background.workers", 5);
+        for (int i = 0; i < workerCount; i++) {
+            new ImageLoadWorker(queue).start();
+        }
+        return queue;
     }
 
     public static ImageResource loadImageResourceFromUri(final String uri) {
@@ -135,8 +143,8 @@ public class ImageResourceLoader {
                 // loaded a base size?
                 ir = _imageCache.get(new CacheKey(uri, -1, -1));
 
-                // no: loaded
-                if (ir == null) {
+                // no, or it's still loading in background: there is nothing to scale yet
+                if (ir == null || !ir.isLoaded()) {
                     if (isImmediateLoadUri(uri)) {
                         XRLog.load(Level.FINE, "Load immediate: " + uri);
                         ir = loadImageResourceFromUri(uri);
