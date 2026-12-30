@@ -208,12 +208,24 @@ public class StyleReference {
 
         _nsh.getDefaultStylesheet().ifPresent(defaultStylesheet -> infos.add(defaultStylesheet));
 
-        infos.addAll(_nsh.getStylesheets(_doc));
+        infos.addAll(_nsh.getStylesheets(_doc).stream()
+                .map(this::resolveStylesheetUri)
+                .toList());
 
         // TODO: here we should also get user stylesheet from userAgent
 
         XRLog.load("TIME: parse stylesheets in " + (System.currentTimeMillis() - st) + " ms.");
         return infos;
+    }
+
+    private StylesheetInfo resolveStylesheetUri(StylesheetInfo info) {
+        if (info.getContent().isPresent()) {
+            return info;
+        }
+
+        String resolvedUri = _uac.resolveURI(info.getUri());
+        return resolvedUri == null || resolvedUri.equals(info.getUri()) ? info :
+                new StylesheetInfo(info.getOrigin(), resolvedUri, info.getMedia(), null);
     }
 
     public List<FontFaceRule> getFontFaceRules() {
