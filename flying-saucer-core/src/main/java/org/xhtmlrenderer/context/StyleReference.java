@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 
 import static org.xhtmlrenderer.css.constants.CSSName.cssProperty;
 
@@ -56,6 +57,8 @@ import static org.xhtmlrenderer.css.constants.CSSName.cssProperty;
  * @author Torbjoern Gannholm
  */
 public class StyleReference {
+    private static final Pattern ABSOLUTE_URI = Pattern.compile("[a-zA-Z][a-zA-Z0-9+.-]*:");
+
     @Nullable
     private NamespaceHandler _nsh;
     @Nullable
@@ -103,7 +106,7 @@ public class StyleReference {
         List<Stylesheet> result = new ArrayList<>(infos.size() + 15);
         for (StylesheetInfo info : infos) {
             if (info.appliesToMedia(medium)) {
-                Stylesheet sheet = _stylesheetFactory.getStylesheet(info);
+                Stylesheet sheet = _stylesheetFactory.getStylesheet(resolveRelativeUri(info));
 
                 if (sheet != null) {
                     if (!sheet.getImportRules().isEmpty()) {
@@ -208,9 +211,7 @@ public class StyleReference {
 
         _nsh.getDefaultStylesheet().ifPresent(defaultStylesheet -> infos.add(defaultStylesheet));
 
-        infos.addAll(_nsh.getStylesheets(_doc).stream()
-                .map(this::resolveStylesheetUri)
-                .toList());
+        infos.addAll(_nsh.getStylesheets(_doc));
 
         // TODO: here we should also get user stylesheet from userAgent
 
@@ -218,13 +219,20 @@ public class StyleReference {
         return infos;
     }
 
-    private StylesheetInfo resolveStylesheetUri(StylesheetInfo info) {
-        if (info.getContent().isPresent()) {
+    /**
+     * Makes a relative stylesheet URI absolute, so that same-named stylesheets of different documents
+     * don't share a cache entry.
+     * <p>
+     * Absolute URIs are left as is: resolving them could replace a {@code classpath:} URI with a physical location
+     * (which breaks {@code url(...)} references inside the stylesheet), or change the base URL of the user agent.
+     */
+    private StylesheetInfo resolveRelativeUri(StylesheetInfo info) {
+        if (info.getContent().isPresent() || ABSOLUTE_URI.matcher(info.getUri()).lookingAt()) {
             return info;
         }
 
         String resolvedUri = _uac.resolveURI(info.getUri());
-        return resolvedUri == null || resolvedUri.equals(info.getUri()) ? info :
+        return resolvedUri == null ? info :
                 new StylesheetInfo(info.getOrigin(), resolvedUri, info.getMedia(), null);
     }
 
