@@ -2,6 +2,8 @@ package org.xhtmlrenderer.context;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.layout.SharedContext;
@@ -68,6 +70,19 @@ class RelativeStylesheetTest {
             context.getCss().setDocumentContext(context, new NoNamespaceHandler(), doc, new XHTMLPanel())
         ).doesNotThrowAnyException();
         assertThat(agent.requestedStylesheets).containsNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"classpath:", "classpath:/"})
+    void importInsideClasspathStylesheet(String prefix) {
+        String uri = prefix + "org/xhtmlrenderer/context/classpath-main.css";
+
+        Document doc = load("<link rel=\"stylesheet\" href=\"" + uri + "\"/>");
+
+        assertThat(agent.requestedStylesheets)
+            .contains(uri, "classpath:/org/xhtmlrenderer/context/classpath-nested.css");
+        var style = context.getCss().getCascadedStyle(doc.getDocumentElement(), false);
+        assertThat(style.hasProperty(CSSName.WIDTH)).isTrue();
     }
 
     private void checkSameNamedStylesheets(Path temp, String head) throws IOException {
