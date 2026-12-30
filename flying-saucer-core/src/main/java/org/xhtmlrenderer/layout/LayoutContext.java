@@ -357,6 +357,30 @@ public class LayoutContext implements CssContext {
         return getTextRenderer().getFSFontMetrics(getFontContext(), font, "");
     }
 
+    /** Copies the counters visible to the children of an element with the given style. */
+    @CheckReturnValue
+    CounterSnapshot saveCounters(CalculatedStyle style) {
+        CounterContext context = _counterContextMap.get(style);
+        return context == null ? CounterSnapshot.EMPTY : context.snapshot();
+    }
+
+    /** Makes the saved counters visible to the children of an element with the given style. */
+    void restoreCounters(CalculatedStyle style, CounterSnapshot snapshot) {
+        CounterContext context = new CounterContext();
+        for (Map<String, Integer> level : snapshot.levels()) {
+            context = new CounterContext(context, level);
+        }
+        _counterContextMap.put(style, context);
+    }
+
+    /**
+     * Counter values at the time the children of a box were built, outermost level first.
+     * The last level belongs to the box itself. Outer levels without counters are omitted.
+     */
+    public record CounterSnapshot(List<Map<String, Integer>> levels) {
+        private static final CounterSnapshot EMPTY = new CounterSnapshot(List.of());
+    }
+
     public class CounterContext {
         private final Map<String, Integer> _counters = new HashMap<>();
         /**
@@ -407,6 +431,26 @@ public class LayoutContext implements CssContext {
 
         private CounterContext() {
 
+        }
+
+        private CounterContext(CounterContext parent, Map<String, Integer> counters) {
+            _parent = parent;
+            _counters.putAll(counters);
+        }
+
+        @CheckReturnValue
+        private CounterSnapshot snapshot() {
+            Deque<Map<String, Integer>> levels = new ArrayDeque<>();
+            for (CounterContext context = _parent; context != null; context = context._parent) {
+                if (!context._counters.isEmpty()) {
+                    levels.addFirst(Map.copyOf(context._counters));
+                }
+            }
+            if (levels.isEmpty() && _counters.isEmpty()) {
+                return CounterSnapshot.EMPTY;
+            }
+            levels.addLast(Map.copyOf(_counters));
+            return new CounterSnapshot(List.copyOf(levels));
         }
 
         /**

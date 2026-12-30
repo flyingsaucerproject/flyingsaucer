@@ -321,6 +321,25 @@ class ListMarkerFontTest {
 
     @ParameterizedTest
     @CsvSource({
+            "li, Label <span>Text</span>",
+            "b, Label <span>Text</span> <b>One</b> <b>Two</b>",
+            "b, <p>Label <span>Text</span> <b>One</b></p>",
+            "b, Label <span>Text</span> <b>One</b><ol><li><b>Two</b></li><li><b>Three</b></li></ol>"
+    })
+    void markerReflowKeepsCountersOfRebuiltContent(String numbered, String content) {
+        assertHoverMatchesStatic(content, """
+                #list { counter-reset: item 2; }
+                ol ol { counter-reset: item; }
+                li { counter-increment: item; }
+                b { counter-increment: word; }
+                %s::before { content: counters(item, ".") "/" counter(word) " "; }
+                #item:hover span { display: none; }
+                #item:hover::marker { font-size: 4em; }
+                """.formatted(numbered), "item", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "inside, Label <span>Tail</span>",
             "outside, Label <span>Tail</span>",
             "inside, Label<p><span><em>Tail</em></span></p>"
