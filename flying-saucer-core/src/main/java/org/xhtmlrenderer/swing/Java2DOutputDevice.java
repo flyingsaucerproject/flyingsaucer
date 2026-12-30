@@ -333,7 +333,7 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
 		for (StopValue pt : stopPoints)
 		{
 	        if (pt.getColor() instanceof FSRGBColor rgb) {
-                colors[i] = new Color(rgb.getRed(), rgb.getGreen(), rgb.getBlue());
+                colors[i] = new Color(rgb.getRed(), rgb.getGreen(), rgb.getBlue(), Math.round(rgb.getAlpha() * 255));
 	        } else {
 	            throw new RuntimeException("internal error: unsupported color class " + pt.getColor().getClass().getName());
 	        }
