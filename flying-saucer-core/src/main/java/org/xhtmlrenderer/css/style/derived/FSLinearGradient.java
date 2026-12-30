@@ -17,11 +17,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static java.util.Locale.ROOT;
 
 public class FSLinearGradient {
+    private static final String RCSS_NUMBER = "(-)?((\\d){1,10}((\\.)(\\d){1,10})?)";
+    private static final String RCSS_LENGTH = "((0$)|((" + RCSS_NUMBER + ")+" + "((em)|(ex)|(px)|(cm)|(mm)|(in)|(pt)|(pc)|(%))))";
+    private static final Pattern CSS_LENGTH_PATTERN = Pattern.compile(RCSS_LENGTH);
+    private static final Set<String> BACKGROUND_POSITIONS = Set.of("top", "center", "bottom", "right", "left");
+
     private int x1 = 0;
     private int y1 = 0;
     private int x2 = 0;
@@ -192,21 +198,11 @@ public class FSLinearGradient {
     }
 
     public static boolean looksLikeALength(String val) {
-        String RCSS_NUMBER = "(-)?((\\d){1,10}((\\.)(\\d){1,10})?)";
-        String RCSS_LENGTH = "((0$)|((" + RCSS_NUMBER + ")+" + "((em)|(ex)|(px)|(cm)|(mm)|(in)|(pt)|(pc)|(%))))";
-        var CSS_LENGTH_PATTERN = Pattern.compile(RCSS_LENGTH);
         return CSS_LENGTH_PATTERN.matcher(val).matches();
     }
 
-
     public static boolean looksLikeABGPosition(String val) {
-        var BACKGROUND_POSITIONS_IDENTS = new ArrayList<String>();
-        BACKGROUND_POSITIONS_IDENTS.add("top");
-        BACKGROUND_POSITIONS_IDENTS.add("center");
-        BACKGROUND_POSITIONS_IDENTS.add("bottom");
-        BACKGROUND_POSITIONS_IDENTS.add("right");
-        BACKGROUND_POSITIONS_IDENTS.add("left");
-        return BACKGROUND_POSITIONS_IDENTS.contains(val) || looksLikeALength(val);
+        return BACKGROUND_POSITIONS.contains(val) || looksLikeALength(val);
     }
 
     public FSLinearGradient(final FSFunction func, final CalculatedStyle style, final int width, final int height, final CssContext ctx) {
