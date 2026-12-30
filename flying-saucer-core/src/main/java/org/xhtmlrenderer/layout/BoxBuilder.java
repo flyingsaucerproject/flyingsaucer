@@ -44,6 +44,7 @@ import org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.EmptyStyle;
 import org.xhtmlrenderer.css.style.FSDerivedValue;
+import org.xhtmlrenderer.layout.LayoutContext.CounterSnapshot;
 import org.xhtmlrenderer.newtable.TableBox;
 import org.xhtmlrenderer.newtable.TableCellBox;
 import org.xhtmlrenderer.newtable.TableColumn;
@@ -132,6 +133,7 @@ public class BoxBuilder {
     }
 
     public static void createChildren(LayoutContext c, BlockBox parent) {
+        saveOrRestoreCounters(c, parent);
 
         List<Styleable> children = new ArrayList<>();
 
@@ -150,6 +152,23 @@ public class BoxBuilder {
             } else {
                 resolveChildTableContent(c, parent, children, info, IdentValue.TABLE_CELL);
             }
+        }
+    }
+
+    /**
+     * A hover can rebuild the children of a single box in a new layout context, which has not seen
+     * the counters of the preceding content. Reuse those from the first time the children were built.
+     */
+    private static void saveOrRestoreCounters(LayoutContext c, BlockBox parent) {
+        if (!c.isInteractive() || c.isPrint()) {
+            return;
+        }
+        CalculatedStyle style = c.getSharedContext().getStyle(parent.getElement());
+        CounterSnapshot counters = parent.counterSnapshot();
+        if (counters == null) {
+            parent.setCounterSnapshot(c.saveCounters(style));
+        } else {
+            c.restoreCounters(style, counters);
         }
     }
 

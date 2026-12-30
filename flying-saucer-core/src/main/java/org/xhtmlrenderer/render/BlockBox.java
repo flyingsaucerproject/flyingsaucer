@@ -48,6 +48,7 @@ import org.xhtmlrenderer.layout.InlineBoxing;
 import org.xhtmlrenderer.layout.InlinePaintable;
 import org.xhtmlrenderer.layout.Layer;
 import org.xhtmlrenderer.layout.LayoutContext;
+import org.xhtmlrenderer.layout.LayoutContext.CounterSnapshot;
 import org.xhtmlrenderer.layout.PaintingInfo;
 import org.xhtmlrenderer.layout.PersistentBFC;
 import org.xhtmlrenderer.layout.Styleable;
@@ -116,6 +117,9 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
     private MarkerData _markerData;
 
     private int _listCounter;
+
+    @Nullable
+    private CounterSnapshot _counterSnapshot;
 
     @Nullable
     private PersistentBFC _persistentBFC;
@@ -500,6 +504,16 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
             case "800", "900" -> weight == BOLDER ? FONT_WEIGHT_900 : FONT_WEIGHT_700;
             default -> weight == BOLDER ? FONT_WEIGHT_700 : FONT_WEIGHT_100; // normal, 400, 500
         };
+    }
+
+    @Nullable
+    @CheckReturnValue
+    public CounterSnapshot counterSnapshot() {
+        return _counterSnapshot;
+    }
+
+    public void setCounterSnapshot(CounterSnapshot counterSnapshot) {
+        _counterSnapshot = counterSnapshot;
     }
 
     public int getListCounter() {
