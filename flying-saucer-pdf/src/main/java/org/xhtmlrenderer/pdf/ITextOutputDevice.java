@@ -1195,11 +1195,10 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
     @Override
     public void drawImage(FSImage fsImage, int x, int y) {
-        if (fsImage.getHeight() <= 0 || fsImage.getWidth() <= 0) {
-            return;
-        }
         if (fsImage instanceof PDFAsImage pdfAsImage) {
             drawPDFAsImage(pdfAsImage, x, y);
+        } else if (fsImage.getHeight() <= 0 || fsImage.getWidth() <= 0) {
+            return;
         } else if (fsImage instanceof SvgImage svgImage && svgImage.isDrawableAsVector()) {
             drawSvgImage(svgImage, x, y);
         } else if (fsImage instanceof ITextFSImage iTextImage) {
@@ -1259,6 +1258,11 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     }
 
     private void drawPDFAsImage(PDFAsImage image, int x, int y) {
+        // getWidth() and getHeight() are truncated to 0 for a very thin image
+        if (image.getWidthAsFloat() <= 0 || image.getHeightAsFloat() <= 0) {
+            return;
+        }
+
         URI uri = image.getURI();
         PdfReader reader;
 
