@@ -52,6 +52,30 @@ class PDFAsImageTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "width: 10px, true",
+        "width: 0, false",
+        "width: 0; height: 10px, false",
+    })
+    void thinPageIsPaintedUnlessItsSizeIsZero(String css, boolean painted, @TempDir Path directory) throws IOException {
+        Path source = directory.resolve("thin.pdf");
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage(new PDRectangle(1000, 1)));
+            document.save(source.toFile());
+        }
+
+        ITextRenderer renderer = ITextRenderer.fromString(
+            "<html><body><img src='%s' style='border: 1px solid red; %s'/></body></html>".formatted(source.toUri(), css));
+        renderer.layout();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        renderer.createPDF(out);
+
+        try (PDDocument result = loadPDF(out.toByteArray())) {
+            assertThat(result.getPage(0).getResources().getXObjectNames().iterator().hasNext()).isEqualTo(painted);
+        }
+    }
+
     private static List<Color> corners(BufferedImage image) {
         int right = image.getWidth() - 5;
         int bottom = image.getHeight() - 5;
