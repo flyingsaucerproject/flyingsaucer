@@ -310,8 +310,7 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            String[] ca = split(attrValue, '-');
-            return conditionValue.equals(ca[0]);
+            return attrValue.equals(conditionValue) || attrValue.startsWith(conditionValue + "-");
         }
     }
 
@@ -387,11 +386,9 @@ abstract class Condition {
         }
 
         boolean matches(String langAttribute) {
-            if (_lang.equalsIgnoreCase(langAttribute)) {
-                return true;
-            }
-            int i = langAttribute.indexOf('-');
-            return i == _lang.length() && langAttribute.substring(0, i).equalsIgnoreCase(_lang);
+            int length = _lang.length();
+            return langAttribute.regionMatches(true, 0, _lang, 0, length)
+                    && (langAttribute.length() == length || langAttribute.charAt(length) == '-');
         }
 
     }

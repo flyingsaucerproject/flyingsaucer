@@ -185,6 +185,30 @@ class CSSParserTest {
         assertThat(parserErrors).hasSize(4).allMatch(error -> error.startsWith("Invalid at-rule"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "zh-Hant, zh-Hant, true",
+        "zh-Hant, zh-Hant-TW, true",
+        "zh-Hant, zh-Hantx, false",
+        "zh-Hant, zh, false",
+        "zh-Hant, -, false",
+        "en, en, true",
+        "en, en-US, true",
+        "en, english, false",
+        "en, -en, false"
+    })
+    void dashMatchAttributeSelector(String value, String title, boolean expected) throws Exception {
+        String css = "[title|='%s'] { color: red; }".formatted(value);
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(css));
+        Ruleset ruleset = stylesheet.content(0);
+        Selector selector = ruleset.getFSSelectors().get(0);
+        Document document = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder().newDocument();
+        Element element = document.createElement("p");
+        element.setAttribute("title", title);
+
+        assertThat(selector.matches(element, domAttributeResolver(), new DOMTreeResolver())).isEqualTo(expected);
+    }
+
     @Test
     void hasPseudoClassParsesAndMatches() throws Exception {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
