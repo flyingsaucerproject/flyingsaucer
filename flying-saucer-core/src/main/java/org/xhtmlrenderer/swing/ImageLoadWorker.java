@@ -21,7 +21,6 @@ package org.xhtmlrenderer.swing;
 
 import org.xhtmlrenderer.extend.FSImage;
 import org.xhtmlrenderer.resource.ImageResource;
-import org.xhtmlrenderer.util.ImageUtil;
 import org.xhtmlrenderer.util.XRLog;
 
 import java.awt.*;
@@ -62,13 +61,14 @@ class ImageLoadWorker extends Thread {
                 BufferedImage newImg = ((AWTFSImage) awtfsImage).getImage();
                 XRLog.load(Level.FINE, this + ", loaded " + loadItem._uri);
 
-                loadItem._imageResourceLoader.loaded(ir, newImg.getWidth(), newImg.getHeight());
+                loadItem._imageResourceLoader.loaded(ir, -1, -1);
                 final boolean wasScaled;
-                if (loadItem.haveTargetDimensions() && !ir.hasDimensions(loadItem._targetWidth, loadItem._targetHeight)) {
-                    XRLog.load(Level.FINE, this + ", scaling " + loadItem._uri + " to " + loadItem._targetWidth + ", " + loadItem._targetHeight);
-                    newImg = ImageUtil.getScaledInstance(newImg, loadItem._targetWidth, loadItem._targetHeight);
-                    ImageResource sir = new ImageResource(ir.getImageUri(), AWTFSImageFactory.createImage(newImg));
-                    loadItem._imageResourceLoader.loaded(sir, newImg.getWidth(), newImg.getHeight());
+                if (loadItem.haveTargetDimensions()) {
+                    XRLog.load(Level.FINE, this + ", scaling " + loadItem._uri + " for " + loadItem._targetWidth + ", " + loadItem._targetHeight);
+                    FSImage scaledImage = awtfsImage.scale(loadItem._targetWidth, loadItem._targetHeight);
+                    newImg = ((AWTFSImage) scaledImage).getImage();
+                    ImageResource sir = new ImageResource(ir.getImageUri(), scaledImage);
+                    loadItem._imageResourceLoader.loaded(sir, loadItem._targetWidth, loadItem._targetHeight);
                     wasScaled = true;
                 } else {
                     wasScaled = false;

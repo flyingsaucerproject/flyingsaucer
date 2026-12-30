@@ -45,6 +45,6 @@ class ImageLoadItem {
     }
 
     public boolean haveTargetDimensions() {
-        return _targetWidth > -1 && _targetHeight > -1;
+        return _targetWidth > -1 || _targetHeight > -1;
     }
 }
