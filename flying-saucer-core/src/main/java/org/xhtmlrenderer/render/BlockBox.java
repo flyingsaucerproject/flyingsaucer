@@ -1752,8 +1752,12 @@ public class BlockBox extends Box implements InlinePaintable, InlineChild {
         {
             double oldWidth = re.getIntrinsicWidth();
             double scale = maxImageWidth /oldWidth;
+            int height = (int)Math.rint(scale * re.getIntrinsicHeight());
+            if (height == 0 && maxImageWidth > 0 && re.getIntrinsicHeight() > 0) {
+                height = 1; // a very thin image should not disappear
+            }
             re = c.getReplacedElementFactory().createReplacedElement(
-                    c, this, c.getUac(), maxImageWidth, (int)Math.rint(scale * re.getIntrinsicHeight()));
+                    c, this, c.getUac(), maxImageWidth, height);
         }
         return re;
     }

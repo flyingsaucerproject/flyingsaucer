@@ -27,12 +27,15 @@ import org.xhtmlrenderer.util.ImageUtil;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 
+import static org.xhtmlrenderer.swing.AWTFSImage.NullImage.EMPTY_IMAGE;
+
 /**
  * An ImageReplacedElement is a {@link ReplacedElement} that contains a {@link Image}. It's used as a
  * container for images included within XML being rendered. The image contained is immutable.
  */
 public class InstantImageReplacedElement implements ImageReplacedElement {
     private final Image _image;
+    private final Size targetSize;
 
     private Point _location = new Point(0, 0);
 
@@ -42,7 +45,8 @@ public class InstantImageReplacedElement implements ImageReplacedElement {
 
     /**
      * Creates a new ImageReplacedElement and scales it to the size specified if either width or height has a valid
-     * value (values are greater than -1), otherwise original size is preserved. The idea is that the image was loaded at
+     * value (values are greater than -1), otherwise original size is preserved. Zero means that nothing is painted.
+     * The idea is that the image was loaded at
      * a certain size (that's the Image instance here) and that at the time we create the ImageReplacedElement
      * we have a target W/H we want to use.
      *
@@ -52,9 +56,11 @@ public class InstantImageReplacedElement implements ImageReplacedElement {
      */
     public InstantImageReplacedElement(final Image image, final int targetWidth, final int targetHeight) {
         Size size = new Size(image.getWidth(null), image.getHeight(null));
-        Size targetSize = size.scale(targetWidth, targetHeight);
+        targetSize = size.scale(targetWidth, targetHeight);
 
-        if (targetSize.equals(size)) {
+        if (targetSize.isEmpty()) {
+            _image = EMPTY_IMAGE;
+        } else if (targetSize.equals(size)) {
             _image = image;
         } else if (image instanceof BufferedImage bufferedImage) {
             _image = ImageUtil.getScaledInstance(bufferedImage, targetSize.width(), targetSize.height());
@@ -67,12 +73,12 @@ public class InstantImageReplacedElement implements ImageReplacedElement {
 
     @Override
     public int getIntrinsicHeight() {
-        return _image.getHeight(null);
+        return targetSize.isEmpty() ? targetSize.height() : _image.getHeight(null);
     }
 
     @Override
     public int getIntrinsicWidth() {
-        return _image.getWidth(null);
+        return targetSize.isEmpty() ? targetSize.width() : _image.getWidth(null);
     }
 
     @Override
