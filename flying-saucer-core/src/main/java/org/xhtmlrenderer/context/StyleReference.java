@@ -227,11 +227,13 @@ public class StyleReference {
      * (which breaks {@code url(...)} references inside the stylesheet), or change the base URL of the user agent.
      */
     private StylesheetInfo resolveRelativeUri(StylesheetInfo info) {
-        if (info.getContent().isPresent() || ABSOLUTE_URI.matcher(info.getUri()).lookingAt()) {
+        String uri = info.getUri();
+        // uri is null for <?xml-stylesheet?> without "href"
+        if (uri == null || info.getContent().isPresent() || ABSOLUTE_URI.matcher(uri).lookingAt()) {
             return info;
         }
 
-        String resolvedUri = _uac.resolveURI(info.getUri());
+        String resolvedUri = _uac.resolveURI(uri);
         return resolvedUri == null ? info :
                 new StylesheetInfo(info.getOrigin(), resolvedUri, info.getMedia(), null);
     }

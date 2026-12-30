@@ -7,6 +7,7 @@ import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.layout.SharedContext;
 import org.xhtmlrenderer.resource.CSSResource;
 import org.xhtmlrenderer.resource.XMLResource;
+import org.xhtmlrenderer.simple.NoNamespaceHandler;
 import org.xhtmlrenderer.simple.XHTMLPanel;
 import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 import org.xhtmlrenderer.swing.NaiveUserAgent;
@@ -20,6 +21,7 @@ import java.util.List;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class RelativeStylesheetTest {
     private final RecordingUserAgent agent = new RecordingUserAgent();
@@ -53,6 +55,19 @@ class RelativeStylesheetTest {
         load("<link rel=\"stylesheet\" media=\"print\" href=\"print.css\"/>");
 
         assertThat(agent.resolvedUris).doesNotContain("print.css");
+    }
+
+    @Test
+    void stylesheetWithoutHrefIsIgnored() {
+        Document doc = XMLResource.load("""
+                <?xml-stylesheet type="text/css"?>
+                <root/>
+                """).getDocument();
+
+        assertThatCode(() ->
+            context.getCss().setDocumentContext(context, new NoNamespaceHandler(), doc, new XHTMLPanel())
+        ).doesNotThrowAnyException();
+        assertThat(agent.requestedStylesheets).containsNull();
     }
 
     private void checkSameNamedStylesheets(Path temp, String head) throws IOException {
