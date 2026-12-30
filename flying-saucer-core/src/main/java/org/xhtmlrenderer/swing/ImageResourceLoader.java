@@ -115,13 +115,17 @@ public class ImageResourceLoader {
         return get(uri, -1, -1);
     }
 
+    private static ImageResource scaledResource(ImageResource resource, int width, int height) {
+        FSImage image = resource.getImage();
+        FSImage scaledImage = image == null ? null : image.scale(width, height);
+        return scaledImage == image ? resource : new ImageResource(resource.getImageUri(), scaledImage);
+    }
+
     @CheckReturnValue
     public synchronized ImageResource get(final String uri, final int width, final int height) {
         if (isEmbeddedBase64Image(uri)) {
             ImageResource resource = loadEmbeddedBase64ImageResource(uri);
-            FSImage image = resource.getImage();
-            FSImage scaledImage = image == null ? null : image.scale(width, height);
-            return new ImageResource(resource.getImageUri(), scaledImage);
+            return scaledResource(resource, width, height);
         } else {
             CacheKey key = new CacheKey(uri, width, height);
             ImageResource ir = _imageCache.get(key);
@@ -136,13 +140,10 @@ public class ImageResourceLoader {
                     if (isImmediateLoadUri(uri)) {
                         XRLog.load(Level.FINE, "Load immediate: " + uri);
                         ir = loadImageResourceFromUri(uri);
-                        FSImage awtfsImage = ir.getImage();
-                        BufferedImage newImg = ((AWTFSImage) awtfsImage).getImage();
                         loaded(ir, -1, -1);
-                        if (width > -1 && height > -1) {
-                            XRLog.load(Level.FINE, this + ", scaling " + uri + " to " + width + ", " + height);
-                            newImg = ImageUtil.getScaledInstance(newImg, width, height);
-                            ir = new ImageResource(ir.getImageUri(), AWTFSImageFactory.createImage(newImg));
+                        if (width > -1 || height > -1) {
+                            XRLog.load(Level.FINE, this + ", scaling " + uri + " for " + width + ", " + height);
+                            ir = scaledResource(ir, width, height);
                             loaded(ir, width, height);
                         }
                     } else {
@@ -155,12 +156,8 @@ public class ImageResourceLoader {
                     _imageCache.put(key, ir);
                 } else {
                     // loaded at base size, need to scale
-                    XRLog.load(Level.FINE, this + ", scaling " + uri + " to " + width + ", " + height);
-                    FSImage awtfsImage = ir.getImage();
-                    BufferedImage newImg = ((AWTFSImage) awtfsImage).getImage();
-
-                    newImg = ImageUtil.getScaledInstance(newImg, width, height);
-                    ir = new ImageResource(ir.getImageUri(), AWTFSImageFactory.createImage(newImg));
+                    XRLog.load(Level.FINE, this + ", scaling " + uri + " for " + width + ", " + height);
+                    ir = scaledResource(ir, width, height);
                     loaded(ir, width, height);
                 }
             }
