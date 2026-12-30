@@ -246,6 +246,68 @@ class CSSParserTest {
         assertThat(secondSelector.matches(a2, attributes, treeResolver)).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        h1 /* c */ {}                  | h1 {}
+        h1 /* c */{}                   | h1 {}
+        h1/* c */ {}                   | h1 {}
+        h1 /* c */ /* d */ {}          | h1 {}
+        h1 /* c */ , h2 /* d */ {}     | h1, h2 {}
+        h1, /* c */ h2 {}              | h1, h2 {}
+        h1 /* c */ p {}                | h1 p {}
+        h1 /* c */p {}                 | h1 p {}
+        h1/* c */ p {}                 | h1 p {}
+        h1 /* c */ :first-child {}     | h1 :first-child {}
+        h1 /* c */ > p {}              | h1 > p {}
+        h1 > /* c */ p {}              | h1 > p {}
+        h1 /* c */ + /* d */ p {}      | h1 + p {}
+        ul /* c */ > li /* d */ a {}   | ul > li a {}
+        div:has(h1 /* c */ p) {}       | div:has(h1 p) {}
+        div:has(h1 /* c */ > p) {}     | div:has(h1 > p) {}
+        """)
+    void commentInSelectorDoesNotChangeIt(String withComment, String withoutComment) throws IOException {
+        assertThat(parseSelectors(withComment))
+            .usingRecursiveComparison()
+            .ignoringFieldsMatchingRegexes(".*_parent", ".*_pos", ".*selectorID")
+            .isEqualTo(parseSelectors(withoutComment));
+    }
+
+    @Test
+    void commentAfterSelectorInsideMedia() throws IOException {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
+            @media print {
+                h1 /* title */ { color: red; }
+                p { color: blue; }
+            }
+            """));
+
+        assertThat(((MediaRule) stylesheet.getContents().get(0)).getContents()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "h1 > /* c */ { color: red; }",
+        "h1 /* c */ + , p { color: red; }",
+        "h1 /* c */ > > p { color: red; }",
+        "h1, /* c */ { color: red; }",
+    })
+    void commentDoesNotMakeInvalidSelectorValid(String css) throws IOException {
+        List<String> parserErrors = new ArrayList<>();
+        CSSParser parser = new CSSParser((uri, message) -> parserErrors.add(message));
+
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(css + " h2 { color: green; }"));
+
+        assertThat(stylesheet.contents()).hasSize(1);
+        assertThat(parserErrors).hasSize(1);
+    }
+
+    private List<Selector> parseSelectors(String rule) throws IOException {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(rule.replace("{}", "{ color: red; }")));
+        assertThat(stylesheet.contents()).as(rule).hasSize(1);
+        Ruleset ruleset = stylesheet.content(0);
+        return ruleset.getFSSelectors();
+    }
+
     @Test
     void parsesMultiColumnProperties() throws IOException {
         Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
