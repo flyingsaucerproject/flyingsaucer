@@ -679,6 +679,14 @@ public class CSSParser {
     private Token combinator() throws IOException {
         log.trace("combinator()");
         Token t = next();
+        if (t == Token.TK_S) {
+            // a comment splits the whitespace around it: "h1 /* title */ > p"
+            skip_whitespace();
+            Token following = la();
+            if (following == Token.TK_PLUS || following == Token.TK_GREATER) {
+                t = next();
+            }
+        }
         if (t == Token.TK_PLUS || t == Token.TK_GREATER) {
             skip_whitespace();
         } else if (t != Token.TK_S) {
@@ -824,8 +832,13 @@ public class CSSParser {
             Token t = la();
             switch (t.getType()) {
                 case PLUS, GREATER, S -> {
-                    combinators.add(combinator());
+                    Token combinator = combinator();
                     t = la();
+                    if (combinator == Token.TK_S && (t == Token.TK_COMMA || t == Token.TK_LBRACE)) {
+                        // only a comment after the selector: "h1 /* title */ {"
+                        break LOOP;
+                    }
+                    combinators.add(combinator);
                     switch (t.getType()) {
                         case IDENT, ASTERISK, HASH, PERIOD, LBRACKET, COLON -> selectors.add(simple_selector(ruleset));
                         default -> throw new CSSParseException(t, new Token[]{Token.TK_IDENT,
