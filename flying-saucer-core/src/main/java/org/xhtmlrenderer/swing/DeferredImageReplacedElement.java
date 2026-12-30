@@ -21,7 +21,6 @@ package org.xhtmlrenderer.swing;
 
 import org.xhtmlrenderer.extend.Size;
 import org.xhtmlrenderer.resource.ImageResource;
-import org.xhtmlrenderer.util.Configuration;
 import org.xhtmlrenderer.util.ImageUtil;
 import org.xhtmlrenderer.util.XRLog;
 
@@ -43,7 +42,11 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
     private Point _location = new Point(0, 0);
 
     private final RepaintListener repaintListener;
-    private final Size targetSize;
+    /** Size of the placeholder shown until the image is loaded */
+    private final Size placeholderSize;
+    /** Requested size of the loaded image; -1 means "not specified, preserve the aspect ratio" */
+    private final int requestedWidth;
+    private final int requestedHeight;
 
     private final boolean _doScaleImage;
     private boolean _loaded;
@@ -61,18 +64,20 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
         _loaded = false;
         this.repaintListener = repaintListener;
         _doScaleImage = w != -1 || h != -1;
-        targetSize = new Size(Math.max(1, w), Math.max(1, h));
-        _image = ImageUtil.createCompatibleBufferedImage(targetSize);
+        placeholderSize = new Size(Math.max(1, w), Math.max(1, h));
+        requestedWidth = w == -1 ? -1 : placeholderSize.width();
+        requestedHeight = h == -1 ? -1 : placeholderSize.height();
+        _image = ImageUtil.createCompatibleBufferedImage(placeholderSize);
     }
 
     @Override
     public int getIntrinsicHeight() {
-        return  _loaded ? _image.getHeight(null) : targetSize.height();
+        return  _loaded ? _image.getHeight(null) : placeholderSize.height();
     }
 
     @Override
     public int getIntrinsicWidth() {
-        return _loaded ? _image.getWidth(null) : targetSize.width();
+        return _loaded ? _image.getWidth(null) : placeholderSize.width();
     }
 
     @Override
@@ -91,37 +96,10 @@ public class DeferredImageReplacedElement implements ImageReplacedElement {
     @Override
     public Image getImage() {
         if (!_loaded && _imageResource.isLoaded()) {
-            Image image = ((AWTFSImage) _imageResource.getImage()).getImage();
-            if (_doScaleImage && (targetSize.width() > 0 || targetSize.height() > 0)) {
-                int w = image.getWidth(null);
-                int h = image.getHeight(null);
-                int newW = targetSize.width();
-                int newH = targetSize.height();
-
-                if (newW == -1) {
-                    newW = (int) (w * ((double) newH / h));
-                }
-
-                if (newH == -1) {
-                    newH = (int) (h * ((double) newW / w));
-                }
-
-                if (w != newW || h != newH) {
-                    if (image instanceof BufferedImage bufferedImage) {
-                        image = ImageUtil.getScaledInstance(bufferedImage, newW, newH);
-                    } else {
-                        if (true) {
-                            throw new RuntimeException("image is not a buffered image! " + _imageResource.getImageUri());
-                        }
-                        String scalingType = Configuration.valueFor("xr.image.scale", "HIGH").trim();
-
-                        if (scalingType.equalsIgnoreCase("HIGH") || scalingType.equalsIgnoreCase("MID")) {
-                            image = image.getScaledInstance(newW, newH, Image.SCALE_SMOOTH);
-                        } else {
-                            image = image.getScaledInstance(newW, newH, Image.SCALE_FAST);
-                        }
-                    }
-                }
+            BufferedImage image = ((AWTFSImage) _imageResource.getImage()).getImage();
+            if (_doScaleImage) {
+                Size size = new Size(image.getWidth(), image.getHeight()).scale(requestedWidth, requestedHeight);
+                image = ImageUtil.getScaledInstance(image, size.width(), size.height());
             }
             _image = image;
             _loaded = true;

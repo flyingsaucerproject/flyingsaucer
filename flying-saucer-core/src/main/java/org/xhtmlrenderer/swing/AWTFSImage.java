@@ -23,6 +23,7 @@ package org.xhtmlrenderer.swing;
 import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.xhtmlrenderer.extend.FSImage;
+import org.xhtmlrenderer.extend.Size;
 import org.xhtmlrenderer.util.ImageUtil;
 
 import java.awt.*;
@@ -70,23 +71,10 @@ public abstract class AWTFSImage implements FSImage {
         @CheckReturnValue
         @Override
         public AWTFSImage scale(int width, int height) {
-            if (width > 0 || height > 0) {
-                int currentWith = getWidth();
-                int currentHeight = getHeight();
-                int targetWidth = width;
-                int targetHeight = height;
-
-                if (targetWidth == -1) {
-                    targetWidth = (int)(currentWith * ((double)targetHeight / currentHeight));
-                }
-
-                if (targetHeight == -1) {
-                    targetHeight = (int)(currentHeight * ((double)targetWidth / currentWith));
-                }
-
-                if (currentWith != targetWidth || currentHeight != targetHeight) {
-                    return new NewAWTFSImage(ImageUtil.getScaledInstance(img, targetWidth, targetHeight));
-                }
+            Size size = new Size(getWidth(), getHeight());
+            Size targetSize = size.scale(width, height);
+            if (!targetSize.equals(size)) {
+                return new NewAWTFSImage(ImageUtil.getScaledInstance(img, targetSize.width(), targetSize.height()));
             }
             return this;
         }
