@@ -454,10 +454,15 @@ public class Selector {
         return selectorID;
     }
 
-    public void setName(String name) {
+    /**
+     * @param name the element name, or null for the universal selector "*", which has no specificity
+     */
+    public void setName(@Nullable String name) {
         _name = name;
         _text = name;
-        _specificityD++;
+        if (name != null) {
+            _specificityD++;
+        }
     }
 
     public String getSelectorText() {
