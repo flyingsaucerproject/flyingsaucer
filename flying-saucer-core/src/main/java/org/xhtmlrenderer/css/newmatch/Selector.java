@@ -102,7 +102,7 @@ public class Selector {
                 return false;
             }
         }
-        if (_name == null || treeRes.matchesElement(e, _namespaceURI, _name)) {
+        if (_name == null ? treeRes.matchesNamespace(e, _namespaceURI) : treeRes.matchesElement(e, _namespaceURI, _name)) {
             if (conditions != null) {
                 // all conditions need to be true
                 for (Condition condition : conditions) {
