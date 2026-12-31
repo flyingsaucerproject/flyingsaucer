@@ -1268,6 +1268,9 @@ public class CSSParser {
             t = next();
             if (t == Token.TK_COMMA) {
                 skip_whitespace();
+                if (la() == Token.TK_RPAREN) {
+                    throw new CSSParseException("The :has() pseudo-class does not allow empty selectors", getCurrentLine());
+                }
             } else if (t == Token.TK_RPAREN) {
                 return new HasPseudoClassResult(relativeSelectors, maxSpecificityB, maxSpecificityC, maxSpecificityD, t);
             } else {

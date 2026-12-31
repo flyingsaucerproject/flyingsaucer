@@ -328,6 +328,9 @@ class CSSParserTest {
         "h1, /* c */ { color: red; }",
         "div:has(p /* c */ > ) { color: red; }",
         "div:has( /* c */ ) { color: red; }",
+        "div:has(p,) { color: red; }",
+        "div:has(p, ) { color: red; }",
+        "div:has(p /* c */ ,) { color: red; }",
     })
     void commentDoesNotMakeInvalidSelectorValid(String css) throws IOException {
         List<String> parserErrors = new ArrayList<>();
