@@ -84,10 +84,10 @@ public class DOMTreeResolver implements TreeResolver {
         String localName = element.getLocalName();
         String eName = requireNonNullElseGet(localName, element::getNodeName);
 
-        if (namespaceURI != null) {
-            return name.equals(localName) && namespaceURI.equals(element.getNamespaceURI());
-        } else if (namespaceURI == TreeResolver.NO_NAMESPACE) {
+        if (NO_NAMESPACE.equals(namespaceURI)) {
             return name.equals(eName) && element.getNamespaceURI() == null;
+        } else if (namespaceURI != null) {
+            return name.equals(localName) && namespaceURI.equals(element.getNamespaceURI());
         } else /* if (namespaceURI == null) */ {
             return name.equals(eName);
         }

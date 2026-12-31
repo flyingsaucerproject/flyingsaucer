@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.xhtmlrenderer.context.StandardAttributeResolver;
 import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.extend.AttributeResolver;
 import org.xhtmlrenderer.css.extend.lib.DOMTreeResolver;
@@ -18,6 +19,7 @@ import org.xhtmlrenderer.css.sheet.PageRule;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.sheet.Ruleset;
 import org.xhtmlrenderer.css.sheet.Stylesheet;
+import org.xhtmlrenderer.simple.NoNamespaceHandler;
 import org.xml.sax.InputSource;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -27,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.w3c.dom.css.CSSPrimitiveValue.CSS_DEG;
 import static org.w3c.dom.css.CSSPrimitiveValue.CSS_GRAD;
 import static org.w3c.dom.css.CSSPrimitiveValue.CSS_IDENT;
@@ -292,16 +295,57 @@ class CSSParserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"section |p", "section > |p", "h1 + |p", "section /* c */ > |p"})
-    void selectorWithoutNamespaceAfterCombinator(String css) throws Exception {
+    @ValueSource(strings = {"|p", "section |p", "section > |p", "h1 + |p", "section /* c */ > |p"})
+    void selectorWithoutNamespace(String css) throws Exception {
         Selector selector = parseSelectors(css + " {}").get(0);
         Selector last = selector.getChainedSelector() == null ? selector : selector.getChainedSelector();
-        Document document = DocumentBuilderFactory.newDefaultInstance()
-            .newDocumentBuilder()
-            .parse(new InputSource(new StringReader("<section><h1 id='title'/><p id='text'/></section>")));
+        Document document = parseWithNamespaces("""
+            <section xmlns:x="urn:x"><h1 id="title"/><p id="plain"/><h1/><x:p id="namespaced"/></section>
+            """);
 
-        assertThat(last.matches(elementById(document, "text"), domAttributeResolver(), new DOMTreeResolver())).isTrue();
+        assertThat(last.matches(elementById(document, "plain"), domAttributeResolver(), new DOMTreeResolver())).isTrue();
+        assertThat(last.matches(elementById(document, "namespaced"), domAttributeResolver(), new DOMTreeResolver())).isFalse();
         assertThat(last.matches(elementById(document, "title"), domAttributeResolver(), new DOMTreeResolver())).isFalse();
+    }
+
+    @Test
+    void selectorWithoutNamespaceIgnoresDefaultNamespace() throws Exception {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader("""
+            @namespace "urn:x";
+            p { color: red; }
+            |p { color: blue; }
+            """));
+        Selector defaultNamespace = stylesheet.<Ruleset>content(0).getFSSelectors().get(0);
+        Selector noNamespace = stylesheet.<Ruleset>content(1).getFSSelectors().get(0);
+        Document document = parseWithNamespaces("""
+            <section xmlns:x="urn:x"><p id="plain"/><x:p id="namespaced"/></section>
+            """);
+        Element plain = elementById(document, "plain");
+        Element namespaced = elementById(document, "namespaced");
+
+        assertThat(defaultNamespace.matches(plain, domAttributeResolver(), new DOMTreeResolver())).isFalse();
+        assertThat(defaultNamespace.matches(namespaced, domAttributeResolver(), new DOMTreeResolver())).isTrue();
+        assertThat(noNamespace.matches(plain, domAttributeResolver(), new DOMTreeResolver())).isTrue();
+        assertThat(noNamespace.matches(namespaced, domAttributeResolver(), new DOMTreeResolver())).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[|href]", "[|href='a']", "[|href^='a']"})
+    void attributeWithoutNamespace(String css) throws Exception {
+        Selector selector = parseSelectors(css + " {}").get(0);
+        Document document = parseWithNamespaces("""
+            <section xmlns:x="urn:x"><p id="plain" href="a"/><p id="namespaced" x:href="a"/></section>
+            """);
+        AttributeResolver attributes = new StandardAttributeResolver(new NoNamespaceHandler(), mock(), mock());
+
+        assertThat(selector.matches(elementById(document, "plain"), attributes, new DOMTreeResolver())).isTrue();
+        assertThat(selector.matches(elementById(document, "namespaced"), attributes, new DOMTreeResolver())).isFalse();
+    }
+
+    private static Document parseWithNamespaces(String xml) throws Exception {
+        return DocumentBuilderFactory.newDefaultNSInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xml)));
     }
 
     @Test

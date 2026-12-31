@@ -1031,13 +1031,15 @@ public class CSSParser {
         }
 
         String namespaceURI = null;
-        if (prefix != null && !prefix.equals(TreeResolver.NO_NAMESPACE)) {
+        if (TreeResolver.NO_NAMESPACE.equals(prefix)) {
+            namespaceURI = TreeResolver.NO_NAMESPACE;
+        } else if (prefix != null) {
             namespaceURI = _namespaces.get(prefix.toLowerCase(ROOT));
             if (namespaceURI == null) {
                 throw new CSSParseException("There is no namespace with prefix " + prefix + " defined",
                         getCurrentLine());
             }
-        } else if (prefix == null && !matchAttribute) {
+        } else if (!matchAttribute) {
             namespaceURI = _namespaces.get(null);
         }
 
