@@ -310,7 +310,7 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            return attrValue.equals(conditionValue) || attrValue.startsWith(conditionValue + "-");
+            return attrValue.startsWith(conditionValue) && isEndOrHyphen(attrValue, conditionValue.length());
         }
     }
 
@@ -387,8 +387,7 @@ abstract class Condition {
 
         boolean matches(String langAttribute) {
             int length = _lang.length();
-            return langAttribute.regionMatches(true, 0, _lang, 0, length)
-                    && (langAttribute.length() == length || langAttribute.charAt(length) == '-');
+            return langAttribute.regionMatches(true, 0, _lang, 0, length) && isEndOrHyphen(langAttribute, length);
         }
 
     }
@@ -643,6 +642,10 @@ abstract class Condition {
             }
             return sibling == null ? List.of() : List.of(sibling);
         }
+    }
+
+    private static boolean isEndOrHyphen(String value, int index) {
+        return index == value.length() || value.charAt(index) == '-';
     }
 
     private static String[] split(String s, char ch) {
