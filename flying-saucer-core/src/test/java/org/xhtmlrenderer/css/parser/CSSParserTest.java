@@ -264,12 +264,44 @@ class CSSParserTest {
         ul /* c */ > li /* d */ a {}   | ul > li a {}
         div:has(h1 /* c */ p) {}       | div:has(h1 p) {}
         div:has(h1 /* c */ > p) {}     | div:has(h1 > p) {}
+        div:has(p /* c */) {}          | div:has(p) {}
+        div:has(p/* c */ ) {}          | div:has(p) {}
+        div:has(p /* c */ ) {}         | div:has(p) {}
+        div:has(p /* c */ , a) {}      | div:has(p, a) {}
+        div:has(> p /* c */ ) {}       | div:has(> p) {}
         """)
     void commentInSelectorDoesNotChangeIt(String withComment, String withoutComment) throws IOException {
         assertThat(parseSelectors(withComment))
             .usingRecursiveComparison()
             .ignoringFieldsMatchingRegexes(".*_parent", ".*_pos", ".*selectorID")
             .isEqualTo(parseSelectors(withoutComment));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        div:has(p ) {}         | div:has(p) {}
+        div:has( p ) {}        | div:has(p) {}
+        div:has(p , a ) {}     | div:has(p, a) {}
+        div:has(h1 > p ) {}    | div:has(h1 > p) {}
+        """)
+    void whitespaceBeforeEndOfHasDoesNotChangeIt(String selector, String equivalent) throws IOException {
+        assertThat(parseSelectors(selector))
+            .usingRecursiveComparison()
+            .ignoringFieldsMatchingRegexes(".*_parent", ".*_pos", ".*selectorID")
+            .isEqualTo(parseSelectors(equivalent));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"section |p", "section > |p", "h1 + |p", "section /* c */ > |p"})
+    void selectorWithoutNamespaceAfterCombinator(String css) throws Exception {
+        Selector selector = parseSelectors(css + " {}").get(0);
+        Selector last = selector.getChainedSelector() == null ? selector : selector.getChainedSelector();
+        Document document = DocumentBuilderFactory.newDefaultInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader("<section><h1 id='title'/><p id='text'/></section>")));
+
+        assertThat(last.matches(elementById(document, "text"), domAttributeResolver(), new DOMTreeResolver())).isTrue();
+        assertThat(last.matches(elementById(document, "title"), domAttributeResolver(), new DOMTreeResolver())).isFalse();
     }
 
     @Test
@@ -281,7 +313,11 @@ class CSSParserTest {
             }
             """));
 
-        assertThat(((MediaRule) stylesheet.getContents().get(0)).getContents()).hasSize(2);
+        MediaRule mediaRule = stylesheet.content(0);
+        assertThat(mediaRule.getContents())
+            .flatExtracting(Ruleset::getFSSelectors)
+            .extracting(Selector::toString)
+            .containsExactly("Selector{h1}", "Selector{p}");
     }
 
     @ParameterizedTest
@@ -290,6 +326,8 @@ class CSSParserTest {
         "h1 /* c */ + , p { color: red; }",
         "h1 /* c */ > > p { color: red; }",
         "h1, /* c */ { color: red; }",
+        "div:has(p /* c */ > ) { color: red; }",
+        "div:has( /* c */ ) { color: red; }",
     })
     void commentDoesNotMakeInvalidSelectorValid(String css) throws IOException {
         List<String> parserErrors = new ArrayList<>();

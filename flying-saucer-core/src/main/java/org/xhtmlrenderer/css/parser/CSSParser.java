@@ -672,15 +672,16 @@ public class CSSParser {
     }
 
 //  combinator
-//    : PLUS S*
-//    | GREATER S*
-//    | S
+//    : S* PLUS S*
+//    | S* GREATER S*
+//    | S+
 //    ;
+//  The lexer drops comments, so whitespace around a comment comes as several S tokens.
+//  S+ is not a combinator if the selector ends after it: the caller must check that.
     private Token combinator() throws IOException {
         log.trace("combinator()");
         Token t = next();
         if (t == Token.TK_S) {
-            // a comment splits the whitespace around it: "h1 /* title */ > p"
             skip_whitespace();
             Token following = la();
             if (following == Token.TK_PLUS || following == Token.TK_GREATER) {
@@ -820,7 +821,7 @@ public class CSSParser {
     }
 
 //  selector
-//    : simple_selector [ combinator simple_selector ]*
+//    : simple_selector [ combinator simple_selector ]* S*
 //    ;
     private void selector(Ruleset ruleset) throws IOException {
         log.trace("selector({})", ruleset);
@@ -839,12 +840,12 @@ public class CSSParser {
                         break LOOP;
                     }
                     combinators.add(combinator);
-                    switch (t.getType()) {
-                        case IDENT, ASTERISK, HASH, PERIOD, LBRACKET, COLON -> selectors.add(simple_selector(ruleset));
-                        default -> throw new CSSParseException(t, new Token[]{Token.TK_IDENT,
+                    if (!isSimpleSelectorStart(t)) {
+                        throw new CSSParseException(t, new Token[]{Token.TK_IDENT,
                                 Token.TK_ASTERISK, Token.TK_HASH, Token.TK_PERIOD,
                                 Token.TK_LBRACKET, Token.TK_COLON}, getCurrentLine());
                     }
+                    selectors.add(simple_selector(ruleset));
                 }
                 default -> {
                     break LOOP;
@@ -1305,8 +1306,12 @@ public class CSSParser {
                         getCurrentLine());
             }
 
-            Axis axis = combinatorToAxis(combinator());
+            Token combinator = combinator();
             t = la();
+            if (combinator == Token.TK_S && (t == Token.TK_COMMA || t == Token.TK_RPAREN)) {
+                // only whitespace after the selector: ":has(p )"
+                break;
+            }
             if (!isSimpleSelectorStart(t)) {
                 throw new CSSParseException(
                         t,
@@ -1315,7 +1320,7 @@ public class CSSParser {
             }
             Selector next = simple_selector(ruleset);
             selectors.add(next);
-            axes.add(axis);
+            axes.add(combinatorToAxis(combinator));
             specificityB += next.getSpecificityB();
             specificityC += next.getSpecificityC();
             specificityD += next.getSpecificityD();
