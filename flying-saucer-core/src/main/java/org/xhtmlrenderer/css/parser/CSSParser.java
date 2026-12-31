@@ -998,6 +998,7 @@ public class CSSParser {
     private NamespacePair typed_value(boolean matchAttribute) throws IOException {
         String prefix = null;
         String name = null;
+        boolean anyNamespace = false;
 
         Token t = la();
         if (t == Token.TK_ASTERISK || t == Token.TK_IDENT) {
@@ -1020,10 +1021,9 @@ public class CSSParser {
             if (t == Token.TK_ASTERISK || t == Token.TK_IDENT) {
                 if (prefix == null) {
                     prefix = name;
+                    anyNamespace = name == null; // "*|p"
                 }
-                if (t == Token.TK_IDENT) {
-                    name = getTokenValue(t, true);
-                }
+                name = t == Token.TK_IDENT ? getTokenValue(t, true) : null;
             } else {
                 throw new CSSParseException(
                         t, new Token[] { Token.TK_ASTERISK, Token.TK_IDENT }, getCurrentLine());
@@ -1039,7 +1039,7 @@ public class CSSParser {
                 throw new CSSParseException("There is no namespace with prefix " + prefix + " defined",
                         getCurrentLine());
             }
-        } else if (!matchAttribute) {
+        } else if (!matchAttribute && !anyNamespace) {
             namespaceURI = _namespaces.get(null);
         }
 

@@ -24,8 +24,6 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xhtmlrenderer.css.extend.TreeResolver;
 
-import static java.util.Objects.requireNonNullElseGet;
-
 /**
  * works for a w3c DOM tree
  * @author scott
@@ -81,16 +79,7 @@ public class DOMTreeResolver implements TreeResolver {
 
     @Override
     public boolean matchesElement(Node element, String namespaceURI, String name) {
-        String localName = element.getLocalName();
-        String eName = requireNonNullElseGet(localName, element::getNodeName);
-
-        if (NO_NAMESPACE.equals(namespaceURI)) {
-            return name.equals(eName) && element.getNamespaceURI() == null;
-        } else if (namespaceURI != null) {
-            return name.equals(localName) && namespaceURI.equals(element.getNamespaceURI());
-        } else /* if (namespaceURI == null) */ {
-            return name.equals(eName);
-        }
+        return name.equals(getElementName(element)) && matchesNamespace(element, namespaceURI);
     }
 
     @Override

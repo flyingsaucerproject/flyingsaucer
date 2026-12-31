@@ -79,4 +79,20 @@ public interface TreeResolver {
      * @param name The name to match, may not be null
      */
     boolean matchesElement(Node element, String namespaceURI, String name);
+
+    /**
+     * Returns {@code true} if {@code element} has the namespace URI {@code namespaceURI}, whatever its name is.
+     * @param element The node
+     * @param namespaceURI The namespace to match, may be null to signify any
+     * namespace.  Use {@link #NO_NAMESPACE} to match only an element without namespace.
+     */
+    @CheckReturnValue
+    default boolean matchesNamespace(Node element, @Nullable String namespaceURI) {
+        if (namespaceURI == null) {
+            return true;
+        }
+        return NO_NAMESPACE.equals(namespaceURI) ?
+            element.getNamespaceURI() == null :
+            namespaceURI.equals(element.getNamespaceURI());
+    }
 }

@@ -330,6 +330,45 @@ class CSSParserTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "*,             true,  true",
+        "|*,            true,  false",
+        "section > |*,  true,  false",
+        "*|*,           true,  true",
+        "*|p,           true,  true",
+        "x|*,           false, true",
+        "x|p,           false, true",
+        ".note,         true,  true",
+    })
+    void namespaceOfSelector(String css, boolean matchesPlain, boolean matchesNamespaced) throws Exception {
+        assertNamespaceMatching("@namespace x 'urn:x';", css, matchesPlain, matchesNamespaced);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "*,             false, true",
+        "p,             false, true",
+        "|*,            true,  false",
+        "*|*,           true,  true",
+        "*|p,           true,  true",
+    })
+    void namespaceOfSelectorWithDefaultNamespace(String css, boolean matchesPlain, boolean matchesNamespaced) throws Exception {
+        assertNamespaceMatching("@namespace 'urn:x';", css, matchesPlain, matchesNamespaced);
+    }
+
+    private void assertNamespaceMatching(String namespaceRule, String css, boolean matchesPlain, boolean matchesNamespaced) throws Exception {
+        Stylesheet stylesheet = parser.parseStylesheet(null, AUTHOR, new StringReader(namespaceRule + css + " { color: red; }"));
+        Selector selector = stylesheet.<Ruleset>content(0).getFSSelectors().get(0);
+        Selector last = selector.getChainedSelector() == null ? selector : selector.getChainedSelector();
+        Document document = parseWithNamespaces("""
+            <section xmlns:x="urn:x"><p id="plain" class="note"/><x:p id="namespaced" class="note"/></section>
+            """);
+
+        assertThat(last.matches(elementById(document, "plain"), domAttributeResolver(), new DOMTreeResolver())).isEqualTo(matchesPlain);
+        assertThat(last.matches(elementById(document, "namespaced"), domAttributeResolver(), new DOMTreeResolver())).isEqualTo(matchesNamespaced);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"[|href]", "[|href='a']", "[|href^='a']"})
     void attributeWithoutNamespace(String css) throws Exception {
         Selector selector = parseSelectors(css + " {}").get(0);
