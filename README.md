@@ -88,6 +88,64 @@ Other notable entry points include:
 * `org.xhtmlrenderer.simple.ImageRenderer`
 
 
+## RENDERING HTML5 AND MALFORMED HTML
+
+By default, Flying Saucer parses its input as XML, so HTML that is not well-formed
+(unclosed `<br>` or `<meta>` tags, unquoted attributes etc.) fails to load.
+There are several ways to render such documents.
+
+### Option 1: parse HTML with jsoup (recommended)
+
+Add the [`org.jsoup:jsoup`](https://jsoup.org/) dependency, parse the HTML, and pass
+the resulting DOM document to the renderer:
+
+```java
+import org.jsoup.Jsoup;
+import org.jsoup.helper.W3CDom;
+import org.w3c.dom.Document;
+import org.xhtmlrenderer.pdf.ITextRenderer;
+
+Document document = new W3CDom().fromJsoup(Jsoup.parse(html));
+
+ITextRenderer renderer = new ITextRenderer();
+renderer.setDocument(document, baseUrl); // baseUrl is used to resolve relative links to images, CSS etc.
+renderer.layout();
+renderer.createPDF(output);
+```
+
+See [`PdfFromInvalidHtmlTest`](flying-saucer-examples/src/test/java/org/xhtmlrenderer/pdf/PdfFromInvalidHtmlTest.java)
+for a complete example.
+
+### Option 2: replace the default XML parser
+
+Flying Saucer can use any SAX `XMLReader`, including one that understands HTML. For example, add the
+[`org.htmlunit:neko-htmlunit`](https://github.com/HtmlUnit/htmlunit-neko) dependency and
+set this system property when starting the JVM:
+
+```
+-Dxr.load.xml-reader=org.htmlunit.cyberneko.parsers.SAXParser
+```
+
+This setting is global: it applies to every document that Flying Saucer loads, including
+valid XHTML, and an HTML parser may build a different DOM than an XML parser.
+It does not affect `org.xhtmlrenderer.pdf.Html2Pdf`, which always uses an XML parser.
+
+### Option 3: render with Chrome
+
+The options above only change how HTML is _parsed_. Layout is still limited to what Flying Saucer
+supports: mostly CSS 2.1, without flexbox, grid or JavaScript. If you need modern HTML5/CSS3, use the
+`flying-saucer-chrome-pdf` module, which delegates rendering to `chrome-headless-shell`:
+
+```java
+import org.xhtmlrenderer.chrome.Html2Pdf;
+
+byte[] pdf = Html2Pdf.fromHtml(html);
+```
+
+Unlike the other modules, it is not pure Java: it runs a Chrome process, and downloads the
+`chrome-headless-shell` binary if needed. Call `Html2Pdf.warmup()` to download it in advance.
+
+
 ## CONTACT
 
 See the [discussion group](https://groups.google.com/g/flying-saucer-users) for
