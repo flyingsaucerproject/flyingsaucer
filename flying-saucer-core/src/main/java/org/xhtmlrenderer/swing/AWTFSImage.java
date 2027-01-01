@@ -28,6 +28,8 @@ import org.xhtmlrenderer.util.ImageUtil;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public abstract class AWTFSImage implements FSImage {
 
@@ -48,6 +50,7 @@ public abstract class AWTFSImage implements FSImage {
 
     static class NewAWTFSImage extends AWTFSImage {
         private final BufferedImage img;
+        private final ScaledImages scaledImages = new ScaledImages();
 
         public NewAWTFSImage(BufferedImage img) {
             this.img = img;
@@ -68,6 +71,9 @@ public abstract class AWTFSImage implements FSImage {
             return img;
         }
 
+        /**
+         * Scaling is slow, and "background-size" requests it on every paint. So the last used sizes are remembered.
+         */
         @CheckReturnValue
         @Override
         public AWTFSImage scale(int width, int height) {
@@ -77,9 +83,31 @@ public abstract class AWTFSImage implements FSImage {
                 return new NullImage(targetSize);
             }
             if (!targetSize.equals(size)) {
-                return new NewAWTFSImage(ImageUtil.getScaledInstance(img, targetSize.width(), targetSize.height()));
+                synchronized (scaledImages) {
+                    return scaledImages.computeIfAbsent(targetSize, this::createScaledImage);
+                }
             }
             return this;
+        }
+
+        private AWTFSImage createScaledImage(Size size) {
+            return new NewAWTFSImage(ImageUtil.getScaledInstance(img, size.width(), size.height()));
+        }
+    }
+
+    /**
+     * Keeps only a few most recently used sizes: a new one may be needed on every step of resizing a window.
+     */
+    private static final class ScaledImages extends LinkedHashMap<Size, AWTFSImage> {
+        private static final int CAPACITY = 4;
+
+        private ScaledImages() {
+            super(CAPACITY, 0.75f, true);
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Size, AWTFSImage> eldest) {
+            return size() > CAPACITY;
         }
     }
 
