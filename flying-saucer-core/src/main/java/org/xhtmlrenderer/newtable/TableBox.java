@@ -30,6 +30,7 @@ import org.xhtmlrenderer.css.style.Length;
 import org.xhtmlrenderer.css.style.derived.BorderPropertySet;
 import org.xhtmlrenderer.css.style.derived.RectPropertySet;
 import org.xhtmlrenderer.layout.LayoutContext;
+import org.xhtmlrenderer.layout.LayoutState;
 import org.xhtmlrenderer.render.BlockBox;
 import org.xhtmlrenderer.render.Box;
 import org.xhtmlrenderer.render.ContentLimit;
@@ -72,6 +73,8 @@ public class TableBox extends BlockBox {
 
     private int _extraSpaceTop;
     private int _extraSpaceBottom;
+
+    private boolean _distributingHeight;
 
     public TableBox(@Nullable Element element, @Nullable CalculatedStyle style, boolean anonymous) {
         super(element, style, anonymous);
@@ -310,6 +313,7 @@ public class TableBox extends BlockBox {
     @Override
     protected void layoutChildren(LayoutContext c, int contentStart) {
         ensureChildren(c);
+        int distributionBottom = calcHeightDistributionBottom(c);
         // If we have a running footer, we need its dimensions right away
         boolean running = c.isPrint() && getStyle().isPaginateTable();
         if (running) {
@@ -325,7 +329,88 @@ public class TableBox extends BlockBox {
                 setNeedPageClear(true);
             }
         }
-        super.layoutChildren(c, contentStart);
+
+        if (distributionBottom > 0) {
+            layoutRowsDistributingHeight(c, contentStart, distributionBottom);
+        } else {
+            super.layoutChildren(c, contentStart);
+        }
+    }
+
+    /**
+     * Must be called before running header and footer are added to the extra space of the page:
+     * they are parts of this table, and its height includes them.
+     *
+     * @return where the last row should end if {@link RowHeightDistribution} is needed, otherwise -1
+     */
+    private int calcHeightDistributionBottom(LayoutContext c) {
+        if (isMarginAreaRoot()) {
+            // heights of rows are already set by BoxBuilder
+            return -1;
+        }
+
+        for (Box section : getChildren()) {
+            ((TableSectionBox) section).ensureChildren(c);
+            for (Box row : section.getChildren()) {
+                ((TableRowBox) row).ensureChildren(c);
+                ((TableRowBox) row).setHeightOverride(0);
+            }
+        }
+
+        int bottom = calcFixedHeightRowBottom(c);
+        if (bottom <= 0 || !RowHeightDistribution.of(c, this).isNeeded()) {
+            return -1;
+        }
+        if (!c.isPrint() || !c.isPageBreaksAllowed()) {
+            return bottom;
+        }
+
+        PageBox page = c.getRootLayer().getFirstPage(c, this);
+        if (page == null) {
+            return -1;
+        }
+        int pageBottom = page.getBottom() - c.getExtraSpaceBottom();
+        // A box which touches the bottom of the page is considered as crossing it, so end one dot above
+        return bottom > pageBottom ? -1 : Math.min(bottom, pageBottom - 1);
+    }
+
+    /**
+     * The remaining space is known only when all rows are laid out, so lay them out again with their final heights.
+     */
+    private void layoutRowsDistributingHeight(LayoutContext c, int contentStart, int bottom) {
+        LayoutState initialState = c.copyStateForRelayout();
+        int initialHeight = getHeight();
+
+        _distributingHeight = true;
+        try {
+            super.layoutChildren(c, contentStart);
+
+            int surplus = bottom - lastRowBottom();
+            if (surplus > 0) {
+                RowHeightDistribution.of(c, this).distribute(surplus);
+
+                c.restoreStateForRelayout(initialState);
+                resetChildren(c);
+                setHeight(initialHeight);
+                super.layoutChildren(c, contentStart);
+            }
+        } finally {
+            _distributingHeight = false;
+        }
+    }
+
+    private int lastRowBottom() {
+        return getChildren().stream()
+                .flatMap(section -> section.getChildren().stream())
+                .mapToInt(row -> row.getAbsY() + row.getHeight())
+                .max().orElse(0);
+    }
+
+    /**
+     * @return true if the last row should not be stretched to the bottom of the table
+     */
+    boolean isDistributingHeight() {
+        return _distributingHeight;
     }
 
     private int layoutRunningHeader(LayoutContext c) {
