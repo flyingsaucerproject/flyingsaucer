@@ -40,7 +40,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Locale.ROOT;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElseGet;
@@ -298,9 +297,9 @@ public class XhtmlCssOnlyNamespaceHandler extends NoNamespaceHandler {
      * a custom user agent may restrict which URLs can be loaded.
      */
     @CheckReturnValue
-    private static String readDefaultStylesheet(URL url) {
+    static String readDefaultStylesheet(URL url) {
         try (InputStream in = url.openStream()) {
-            return new String(in.readAllBytes(), UTF_8);
+            return new String(in.readAllBytes(), Configuration.valueFor("xr.stylesheets.charset-name", "UTF-8"));
         } catch (IOException e) {
             throw new UncheckedIOException("Can't read default CSS from " + url, e);
         }

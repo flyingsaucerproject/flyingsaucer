@@ -33,17 +33,16 @@ import org.xhtmlrenderer.util.Configuration;
 import org.xhtmlrenderer.util.XRLog;
 import org.xml.sax.InputSource;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.StringReader;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.synchronizedMap;
 
 /**
@@ -97,9 +96,11 @@ public class StylesheetFactoryImpl implements StylesheetFactory {
      */
     @Nullable
     private Stylesheet parse(StylesheetInfo info) {
-        CSSResource cr = info.getContent()
-                .map(css -> new CSSResource(new ByteArrayInputStream(css.getBytes(UTF_8))))
-                .orElseGet(() -> _userAgentCallback.getCSSResource(info.getUri()));
+        if (info.getContent().isPresent()) {
+            return parse(new StringReader(info.getContent().get()), info);
+        }
+
+        CSSResource cr = _userAgentCallback.getCSSResource(info.getUri());
 
         // Whether by accident or design, InputStream will never be null
         // since the null resource stream is wrapped in a BufferedInputStream
