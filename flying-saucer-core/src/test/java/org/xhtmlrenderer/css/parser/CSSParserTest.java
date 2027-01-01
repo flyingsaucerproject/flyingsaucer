@@ -356,6 +356,25 @@ class CSSParserTest {
         assertThat(values).extracting(PropertyValue::getStringValue).containsExactly(expected);
     }
 
+    @Test
+    void importWithEscapedBackslashIsReportedAndSkipped() throws IOException {
+        Stylesheet stylesheet = parser.parseStylesheet("inline:1", AUTHOR, new StringReader("""
+            @import "css\\\\print.css";
+            p { color: rgb(255, 0, 0) }
+            """));
+
+        assertThat(errors).hasSize(1);
+        assertThat(errors.get(0)).contains("Invalid URL", "css\\print.css");
+        errors.clear();
+
+        assertThat(stylesheet.getImportRules()).isEmpty();
+        assertThat(stylesheet.contents()).hasSize(1);
+        Ruleset ruleset = stylesheet.content(0);
+        assertThat(ruleset.getPropertyDeclarations()).usingRecursiveComparison().isEqualTo(List.of(
+            css(COLOR, new FSRGBColor(255, 0, 0))
+        ));
+    }
+
     private static PropertyDeclaration css(CSSName property, FSRGBColor color) {
         return new PropertyDeclaration(property, new PropertyValue(color), false, AUTHOR);
     }

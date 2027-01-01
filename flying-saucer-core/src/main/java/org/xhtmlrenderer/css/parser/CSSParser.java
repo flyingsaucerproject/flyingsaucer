@@ -281,7 +281,7 @@ public class CSSParser {
                             try {
                                 URI parent = new URI(stylesheet.getURI());
                                 String tokenValue = getTokenValue(t);
-                                uri = parent.resolve(tokenValue).toString();
+                                uri = parent.resolve(new URI(tokenValue)).toString();
                             } catch (URISyntaxException use) {
                                 throw new CSSParseException("Invalid URL, " + use.getMessage(), getCurrentLine(), use);
                             }
