@@ -1,8 +1,8 @@
 # Changelog
 
 ## 10.10.0 (unreleased) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/58?closed=1
-* #185 distribute the remaining height of a table as browsers do if a row or cell has a percentage height, or the last row has a fixed height
-  * NB! In such tables the last row is no longer stretched. Tables without row heights, or crossing a page break, are laid out as before.
+* #185 distribute the remaining height of a table as browsers do if a row or cell has a percentage height, or the last row has a fixed height while others do not
+  * NB! In such tables the last row does not get all the remaining height anymore. Tables without row heights, with only fixed row heights, or with rows that do not fit on the page, are laid out as before.
 
 ## 10.9.0 (unreleased) - see https://github.com/flyingsaucerproject/flyingsaucer/milestone/57?closed=1
 * #322 fix: a bottom margin at the end of the document no longer adds an empty last page / by Sergey Grigoriev (#791)
