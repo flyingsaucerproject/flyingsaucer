@@ -29,6 +29,8 @@ import org.xhtmlrenderer.css.parser.PropertyValue;
 import java.util.HashMap;
 import java.util.Map;
 
+import static java.util.Locale.ROOT;
+
 public class Conversions {
     private static final Map<String, FSRGBColor> COLORS = new HashMap<>();
     private static final Map<Float, IdentValue> NUMERIC_FONT_WEIGHTS = new HashMap<>();
@@ -49,6 +51,7 @@ public class Conversions {
         COLORS.put("navy",new FSRGBColor(0x000080));
         COLORS.put("blue",new FSRGBColor(0x0000FF));
         COLORS.put("purple",new FSRGBColor(0x800080));
+        COLORS.put("rebeccapurple",new FSRGBColor(0x663399));
         COLORS.put("fuchsia",new FSRGBColor(0xFF00FF));
         COLORS.put("teal",new FSRGBColor(0x008080));
         COLORS.put("aqua",new FSRGBColor(0x00FFFF));
@@ -59,6 +62,8 @@ public class Conversions {
         COLORS.put("aquamarine",new FSRGBColor(0x7FFFD4));
         COLORS.put("azure",new FSRGBColor(0xF0FFFF));
         COLORS.put("beige",new FSRGBColor(0xF5F5DC));
+        COLORS.put("bisque",new FSRGBColor(0xFFE4C4));
+        COLORS.put("blanchedalmond",new FSRGBColor(0xFFEBCD));
         COLORS.put("blueviolet",new FSRGBColor(0x8A2BE2));
         COLORS.put("brown",new FSRGBColor(0xA52A2A));
         COLORS.put("burlywood",new FSRGBColor(0xDEB887));
@@ -73,6 +78,7 @@ public class Conversions {
         COLORS.put("darkcyan",new FSRGBColor(0x008B8B));
         COLORS.put("darkgoldenrod",new FSRGBColor(0xB8860B));
         COLORS.put("darkgray",new FSRGBColor(0xA9A9A9));
+        COLORS.put("darkgrey",new FSRGBColor(0xA9A9A9));
         COLORS.put("darkgreen",new FSRGBColor(0x006400));
         COLORS.put("darkkhaki",new FSRGBColor(0xBDB76B));
         COLORS.put("darkmagenta",new FSRGBColor(0x8B008B));
@@ -84,11 +90,13 @@ public class Conversions {
         COLORS.put("darkseagreen",new FSRGBColor(0x8FBC8F));
         COLORS.put("darkslateblue",new FSRGBColor(0x483D8B));
         COLORS.put("darkslategray",new FSRGBColor(0x2F4F4F));
+        COLORS.put("darkslategrey",new FSRGBColor(0x2F4F4F));
         COLORS.put("darkturquoise",new FSRGBColor(0x00CED1));
         COLORS.put("darkviolet",new FSRGBColor(0x9400D3));
         COLORS.put("deeppink",new FSRGBColor(0xFF1493));
         COLORS.put("deepskyblue",new FSRGBColor(0x00BFFF));
         COLORS.put("dimgray",new FSRGBColor(0x696969));
+        COLORS.put("dimgrey",new FSRGBColor(0x696969));
         COLORS.put("dodgerblue",new FSRGBColor(0x1E90FF));
         COLORS.put("firebrick",new FSRGBColor(0xB22222));
         COLORS.put("floralwhite",new FSRGBColor(0xFFFAF0));
@@ -113,12 +121,14 @@ public class Conversions {
         COLORS.put("lightcyan",new FSRGBColor(0xE0FFFF));
         COLORS.put("lightgoldenrodyellow",new FSRGBColor(0xFAFAD2));
         COLORS.put("lightgreen",new FSRGBColor(0x90EE90));
+        COLORS.put("lightgray",new FSRGBColor(0xD3D3D3));
         COLORS.put("lightgrey",new FSRGBColor(0xD3D3D3));
         COLORS.put("lightpink",new FSRGBColor(0xFFB6C1));
         COLORS.put("lightsalmon",new FSRGBColor(0xFFA07A));
         COLORS.put("lightseagreen",new FSRGBColor(0x20B2AA));
         COLORS.put("lightskyblue",new FSRGBColor(0x87CEFA));
         COLORS.put("lightslategray",new FSRGBColor(0x778899));
+        COLORS.put("lightslategrey",new FSRGBColor(0x778899));
         COLORS.put("lightsteelblue",new FSRGBColor(0xB0C4DE));
         COLORS.put("lightyellow",new FSRGBColor(0xFFFFE0));
         COLORS.put("limegreen",new FSRGBColor(0x32CD32));
@@ -163,6 +173,7 @@ public class Conversions {
         COLORS.put("skyblue",new FSRGBColor(0x87CEEB));
         COLORS.put("slateblue",new FSRGBColor(0x6A5ACD));
         COLORS.put("slategray",new FSRGBColor(0x708090));
+        COLORS.put("slategrey",new FSRGBColor(0x708090));
         COLORS.put("snow",new FSRGBColor(0xFFFAFA));
         COLORS.put("springgreen",new FSRGBColor(0x00FF7F));
         COLORS.put("steelblue",new FSRGBColor(0x4682B4));
@@ -170,7 +181,7 @@ public class Conversions {
         COLORS.put("thistle",new FSRGBColor(0xD8BFD8));
         COLORS.put("tomato",new FSRGBColor(0xFF6347));
         COLORS.put("turquoise",new FSRGBColor(0x40E0D0));
-        COLORS.put("violet",new FSRGBColor(0xEE82E));
+        COLORS.put("violet",new FSRGBColor(0xEE82EE));
         COLORS.put("wheat",new FSRGBColor(0xF5DEB3));
         COLORS.put("whitesmoke",new FSRGBColor(0xF5F5F5));
         COLORS.put("yellowgreen",new FSRGBColor(0x9ACD32));
@@ -196,7 +207,7 @@ public class Conversions {
 
     @Nullable
     public static FSRGBColor getColor(String ident) {
-        return COLORS.get(ident);
+        return COLORS.get(ident.toLowerCase(ROOT));
     }
 
     public static IdentValue getNumericFontWeight(float weight) {
