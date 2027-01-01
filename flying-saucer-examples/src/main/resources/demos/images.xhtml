@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+  <title>Images demo</title>
+  <style type="text/css">
+    #content {
+      margin-left: 20px;
+      margin-right: 20px;
+    }
+    p {
+      border: 1px solid black;
+      background-image: url("transgrey.png");
+      padding: 20px;
+      margin: 5px 2px;
+      text-align: center;
+    }
+    .background {
+      background-image: url("flyingsaucer.png");
+      background-repeat: no-repeat;
+      background-position: center;
+      border: 1px dotted #000099;
+      font-size: 25pt;
+      width: 30%;
+      margin-bottom: 10px;
+    }
+    .cover {
+      background-size: cover;
+    }
+    .contain {
+      background-size: contain;
+    }
+    .colored {
+      background-size: contain;
+      background-color: #c0ffc0;
+    }
+    .repeat {
+      background-size: contain;
+      background-repeat: repeat;
+    }
+    .rounded {
+      background-size: contain;
+      background-repeat: repeat;
+      border: 2px solid black;
+      border-radius: 20px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="content">
+    <h1>Images demo</h1>
+
+    <h2>Normal images</h2>
+    <p><img alt="" src="flyingsaucer.png"/></p>
+
+    <h2>Background images</h2>
+    <div class="background">Simple background image<br/>over a few text lines</div>
+    <div class="cover background">Cover background image<br/>over a few text lines</div>
+    <div class="contain background">Contain background image<br/>over a few text lines</div>
+    <div class="colored background">Background image with a background color<br/>over a few text lines</div>
+    <div class="repeat background">Repeated background image<br/>over a few text lines</div>
+    <div class="rounded background">Repeated background image<br/>over a few text lines.<br/>This time with rounded corners.</div>
+  </div>
+</body>
+</html>
