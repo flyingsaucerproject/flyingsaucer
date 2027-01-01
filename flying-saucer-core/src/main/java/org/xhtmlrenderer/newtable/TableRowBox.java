@@ -395,7 +395,7 @@ public class TableRowBox extends BlockBox {
             y2 = y1;
         }
 
-        if (isLastRow()) {
+        if (isLastRow() && !getTable().isDistributingHeight()) {
             int bottom = getTable().calcFixedHeightRowBottom(c);
             if (bottom > 0 && bottom > y2) {
                 y2 = bottom;
