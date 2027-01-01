@@ -161,6 +161,17 @@ class TableRowHeightTest {
         assertThat(rowHeights(".b { height: 100% } .d { height: 20px }", rows)).containsExactly(400, 20, 360, 20, 20);
     }
 
+    /** Distribution in the nested table moves its baseline, which makes the outer row higher */
+    @Test
+    void nestedTableInBaselineAlignedCell() {
+        String nested = "<table style='height: 100px'>" +
+                "<tr style='height: 100%'><td style='vertical-align: bottom'>x</td></tr>" + A + "</table>";
+        String rows = "<tr><td class='base'>" + nested + "</td><td class='base'><div style='height: 160px'></div></td></tr>" +
+                B + C;
+        String css = "table { height: 400px } .base { vertical-align: baseline } .b { height: 100% } .c { height: 20px }";
+        assertThat(rowHeights(css, rows)).containsExactly(240, 80, 20, 140, 20);
+    }
+
     /** Takes forever if every level of nesting doubles the number of layouts */
     @Test
     @Timeout(value = 20, threadMode = SEPARATE_THREAD)
