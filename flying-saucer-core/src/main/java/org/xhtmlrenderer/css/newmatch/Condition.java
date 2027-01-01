@@ -258,7 +258,7 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            return attrValue.startsWith(conditionValue);
+            return !conditionValue.isEmpty() && attrValue.startsWith(conditionValue);
         }
     }
 
@@ -269,7 +269,7 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            return attrValue.endsWith(conditionValue);
+            return !conditionValue.isEmpty() && attrValue.endsWith(conditionValue);
         }
     }
 
@@ -280,7 +280,7 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            return attrValue.contains(conditionValue);
+            return !conditionValue.isEmpty() && attrValue.contains(conditionValue);
         }
     }
 
@@ -291,15 +291,25 @@ abstract class Condition {
 
         @Override
         protected boolean compare(String attrValue, String conditionValue) {
-            String[] ca = split(attrValue, ' ');
-            boolean matched = false;
-            for (String s : ca) {
-                if (conditionValue.equals(s)) {
-                    matched = true;
-                    break;
+            if (conditionValue.isEmpty() || containsCssWhitespace(conditionValue)) {
+                return false;
+            }
+            int len = attrValue.length();
+            int wordLen = conditionValue.length();
+            int i = 0;
+            while (i < len) {
+                while (i < len && isCssWhitespace(attrValue.charAt(i))) {
+                    i++;
+                }
+                int start = i;
+                while (i < len && !isCssWhitespace(attrValue.charAt(i))) {
+                    i++;
+                }
+                if (i - start == wordLen && attrValue.regionMatches(start, conditionValue, 0, wordLen)) {
+                    return true;
                 }
             }
-            return matched;
+            return false;
         }
     }
 
@@ -648,28 +658,17 @@ abstract class Condition {
         return index == value.length() || value.charAt(index) == '-';
     }
 
-    private static String[] split(String s, char ch) {
-        if (s.indexOf(ch) == -1) {
-            return new String[] { s };
-        } else {
-            List<String> result = new ArrayList<>();
+    private static boolean isCssWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+    }
 
-            int last = 0;
-            int next;
-
-            while ((next = s.indexOf(ch, last)) != -1) {
-                if (next != last) {
-                    result.add(s.substring(last, next));
-                }
-                last = next + 1;
+    private static boolean containsCssWhitespace(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (isCssWhitespace(value.charAt(i))) {
+                return true;
             }
-
-            if (last != s.length()) {
-                result.add(s.substring(last));
-            }
-
-            return result.toArray(new String[0]);
         }
+        return false;
     }
 }
 
