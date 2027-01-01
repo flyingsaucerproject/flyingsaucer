@@ -1,6 +1,7 @@
 package org.xhtmlrenderer.newtable;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
@@ -17,6 +18,7 @@ import java.util.stream.Stream;
 
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD;
 
 /**
  * Which rows get the remaining space of a table which is higher than its rows
@@ -143,6 +145,31 @@ class TableRowHeightTest {
                 "<div style='height: 200px'></div>", A + B + C, true);
         assertThat(heights(renderer)).containsExactly(20, 260, 20);
         assertThat(rows(renderer)).extracting(Box::getAbsY).containsExactly(400, 420, 680);
+    }
+
+    @Test
+    void nestedTable() {
+        String nested = "<table style='height: 100px'>" + A + B + C + "</table>";
+        String rows = "<tr><td>" + nested + "</td></tr>" + D;
+        assertThat(rowHeights(".b { height: 100% } .d { height: 20px }", rows)).containsExactly(280, 20, 60, 20, 20);
+    }
+
+    @Test
+    void nestedTableInTableWithoutRemainingSpace() {
+        String nested = "<table style='height: 400px'>" + A + B + C + "</table>";
+        String rows = "<tr><td>" + nested + "</td></tr>" + D;
+        assertThat(rowHeights(".b { height: 100% } .d { height: 20px }", rows)).containsExactly(400, 20, 360, 20, 20);
+    }
+
+    /** Takes forever if every level of nesting doubles the number of layouts */
+    @Test
+    @Timeout(value = 20, threadMode = SEPARATE_THREAD)
+    void deeplyNestedTables() {
+        String rows = A + D;
+        for (int i = 0; i < 30; i++) {
+            rows = "<tr><td><table style='height: " + (100 + 40 * i) + "px'>" + rows + "</table></td></tr>" + D;
+        }
+        assertThat(rowHeights("table { height: 1300px } .d { height: 20px }", rows)).hasSize(62).startsWith(1280, 1240, 1200);
     }
 
     private static String row(String cssClass) {

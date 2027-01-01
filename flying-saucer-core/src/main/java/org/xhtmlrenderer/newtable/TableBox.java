@@ -75,6 +75,8 @@ public class TableBox extends BlockBox {
     private int _extraSpaceBottom;
 
     private boolean _distributingHeight;
+    private boolean _measuringRows;
+    private boolean _nestedDistributionPostponed;
 
     public TableBox(@Nullable Element element, @Nullable CalculatedStyle style, boolean anonymous) {
         super(element, style, anonymous);
@@ -330,7 +332,7 @@ public class TableBox extends BlockBox {
             }
         }
 
-        if (distributionBottom > 0) {
+        if (distributionBottom > 0 && !postponeHeightDistribution()) {
             layoutRowsDistributingHeight(c, contentStart, distributionBottom);
         } else {
             super.layoutChildren(c, contentStart);
@@ -375,6 +377,22 @@ public class TableBox extends BlockBox {
     }
 
     /**
+     * While an outer table only measures its rows, it is enough to know the height of this table, which does not depend
+     * on the distribution. Otherwise, every level of nesting would double the number of layouts.
+     *
+     * @return true if this table is going to be laid out again by an outer table
+     */
+    private boolean postponeHeightDistribution() {
+        for (Box box = getParent(); box != null; box = box.getParent()) {
+            if (box instanceof TableBox table && table._measuringRows) {
+                table._nestedDistributionPostponed = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The remaining space is known only when all rows are laid out, so lay them out again with their final heights.
      */
     private void layoutRowsDistributingHeight(LayoutContext c, int contentStart, int bottom) {
@@ -382,19 +400,24 @@ public class TableBox extends BlockBox {
         int initialHeight = getHeight();
 
         _distributingHeight = true;
+        _nestedDistributionPostponed = false;
         try {
+            _measuringRows = true;
             super.layoutChildren(c, contentStart);
+            _measuringRows = false;
 
             int surplus = bottom - lastRowBottom();
             if (surplus > 0) {
                 RowHeightDistribution.of(c, this).distribute(surplus);
-
+            }
+            if (surplus > 0 || _nestedDistributionPostponed) {
                 c.restoreStateForRelayout(initialState);
                 resetChildren(c);
                 setHeight(initialHeight);
                 super.layoutChildren(c, contentStart);
             }
         } finally {
+            _measuringRows = false;
             _distributingHeight = false;
         }
     }
