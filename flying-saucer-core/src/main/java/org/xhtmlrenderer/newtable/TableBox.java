@@ -379,11 +379,17 @@ public class TableBox extends BlockBox {
     /**
      * While an outer table only measures its rows, it is enough to know the height of this table, which does not depend
      * on the distribution. Otherwise, every level of nesting would double the number of layouts.
+     * <p>
+     * But the distribution may move the baseline of this table, and thus change the height of an outer row with
+     * baseline-aligned cells. In this case it cannot be postponed.
      *
      * @return true if this table is going to be laid out again by an outer table
      */
     private boolean postponeHeightDistribution() {
         for (Box box = getParent(); box != null; box = box.getParent()) {
+            if (box instanceof TableCellBox cell && cell.getVerticalAlign() == IdentValue.BASELINE) {
+                return false;
+            }
             if (box instanceof TableBox table && table._measuringRows) {
                 table._nestedDistributionPostponed = true;
                 return true;
