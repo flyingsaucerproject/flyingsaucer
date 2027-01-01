@@ -55,8 +55,7 @@ import org.xhtmlrenderer.pdf.ITextRenderer;
 
 public class HtmlToPdf {
     public static void main(String[] args) throws Exception {
-        ITextRenderer renderer = new ITextRenderer();
-        renderer.setDocumentFromString("""
+        ITextRenderer renderer = ITextRenderer.fromString("""
                 <!DOCTYPE html>
                 <html xmlns="http://www.w3.org/1999/xhtml">
                   <body>
@@ -76,9 +75,9 @@ public class HtmlToPdf {
 See the sample code under the `flying-saucer-examples` directory for complete
 examples, including rendering existing documents and images.
 
-For PDF rendering, `flying-saucer-core` and `flying-saucer-pdf` must be on the
-build path. For SWT output, also include `flying-saucer-swt` and the SWT JAR for
-your OS.
+For PDF rendering, add the `flying-saucer-pdf` dependency to your Maven or Gradle
+build; it brings in `flying-saucer-core` transitively. For SWT output, add
+`flying-saucer-swt` and the SWT JAR for your OS.
 
 `org.xhtmlrenderer.demo.browser.BrowserStartup` will start the browser demo.
 
