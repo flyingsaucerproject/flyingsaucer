@@ -29,6 +29,9 @@ import org.xhtmlrenderer.css.sheet.StylesheetInfo;
 import org.xhtmlrenderer.simple.NoNamespaceHandler;
 import org.xhtmlrenderer.util.Configuration;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Locale.ROOT;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElseGet;
@@ -281,11 +285,25 @@ public class XhtmlCssOnlyNamespaceHandler extends NoNamespaceHandler {
         if (_defaultStylesheet == null) {
             synchronized (this) {
                 if (_defaultStylesheet == null) {
-                    _defaultStylesheet = new StylesheetInfo(USER_AGENT, getDefaultStylesheetUrl().toString(), mediaTypes(""), null);
+                    URL url = getDefaultStylesheetUrl();
+                    _defaultStylesheet = new StylesheetInfo(USER_AGENT, url.toString(), mediaTypes(""), readDefaultStylesheet(url));
                 }
             }
         }
         return Optional.ofNullable(_defaultStylesheet);
+    }
+
+    /**
+     * Reads the built-in stylesheet directly, without {@code UserAgentCallback}:
+     * a custom user agent may restrict which URLs can be loaded.
+     */
+    @CheckReturnValue
+    private static String readDefaultStylesheet(URL url) {
+        try (InputStream in = url.openStream()) {
+            return new String(in.readAllBytes(), UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Can't read default CSS from " + url, e);
+        }
     }
 
     @CheckReturnValue

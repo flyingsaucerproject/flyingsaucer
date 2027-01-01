@@ -44,6 +44,7 @@ class XhtmlCssOnlyNamespaceHandlerTest {
         assertThat(css.getUri()).endsWith("/css/XhtmlNamespaceHandler.css");
         assertThat(css.getOrigin()).isEqualTo(USER_AGENT);
         assertThat(css.getMedia()).containsExactly("all");
+        assertThat(css.getContent()).hasValueSatisfying(content -> assertThat(content).contains("display: block"));
     }
 
     @Test
