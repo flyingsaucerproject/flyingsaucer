@@ -40,7 +40,7 @@ Surefire only picks up tests under `org/**` (see `pom.xml`). JUnit 4 (`junit:jun
 The build is a Maven multi-module reactor; the publishable artifacts are:
 
 - `flying-saucer-core` — layout engine, CSS parser, Java2D output, Swing renderer (`XHTMLPanel`, `Graphics2DRenderer`, `ImageRenderer`).
-- `flying-saucer-pdf` — PDF output via OpenPDF (LibrePDF fork of iText 2.x). Entry points: `ITextRenderer`, `PDFRenderer`, `Html2Pdf`. Includes Batik for SVG.
+- `flying-saucer-pdf` — PDF output via OpenPDF (LibrePDF fork of iText 2.x). Entry points: `ITextRenderer`, `Html2Pdf`. Includes Batik for SVG.
 - `flying-saucer-pdf-osgi` — OSGi bundle wrapper around `flying-saucer-pdf`.
 - `flying-saucer-swt` — SWT output device.
 - `flying-saucer-log4j` — optional Log4j logging adapter.
