@@ -54,6 +54,7 @@ import java.awt.image.BufferedImage;
 import java.util.List;
 
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
+import static org.xhtmlrenderer.css.constants.IdentValue.MULTIPLY;
 
 public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFont> {
     private static final int MAX_GROUP_PIXELS = 4 * 1024 * 1024;
@@ -261,7 +262,7 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
 
     @Override
     public void setBlendMode(IdentValue blendMode) {
-        if (blendMode == IdentValue.MULTIPLY) {
+        if (blendMode == MULTIPLY) {
             _graphics.setComposite(MultiplyComposite.INSTANCE);
         } else if (_graphics.getComposite() == MultiplyComposite.INSTANCE) {
             _graphics.setComposite(AlphaComposite.SrcOver);

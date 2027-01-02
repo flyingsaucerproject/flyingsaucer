@@ -45,6 +45,8 @@ import java.awt.*;
 import java.awt.geom.Area;
 import java.util.List;
 
+import static org.xhtmlrenderer.css.constants.IdentValue.NORMAL;
+
 /**
  * An abstract implementation of an {@link OutputDevice}.  It provides complete
  * implementations for many {@code OutputDevice} methods.
@@ -297,7 +299,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
             RenderingContext c, CalculatedStyle style, BackgroundLayer layer, boolean blended,
             Rectangle backgroundBounds, Rectangle bgImageContainer,
             @Nullable BorderPropertySet border) {
-        IdentValue blendMode = blended ? layer.blendMode() : IdentValue.NORMAL;
+        IdentValue blendMode = blended ? layer.blendMode() : NORMAL;
 
         if (layer.isLinearGradient()) {
             // TODO: Is this the correct width to use?
@@ -305,7 +307,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
             setBlendMode(blendMode);
             drawLinearGradient(gradient,
                     backgroundBounds.x, backgroundBounds.y, backgroundBounds.width, backgroundBounds.height);
-            setBlendMode(IdentValue.NORMAL);
+            setBlendMode(NORMAL);
             return;
         }
 
@@ -324,7 +326,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
 
         setBlendMode(blendMode);
         paintBackgroundImage(c, style, layer, backgroundBounds, container, border, image);
-        setBlendMode(IdentValue.NORMAL);
+        setBlendMode(NORMAL);
     }
 
     private static boolean isEmpty(FSImage image) {

@@ -114,7 +114,10 @@ import java.util.regex.Pattern;
 
 import static java.util.Collections.emptyList;
 import static java.util.Comparator.comparingInt;
+import static org.openpdf.text.pdf.PdfGState.BM_MULTIPLY;
+import static org.openpdf.text.pdf.PdfGState.BM_NORMAL;
 import static org.openpdf.text.pdf.PdfObject.TEXT_UNICODE;
+import static org.xhtmlrenderer.css.constants.IdentValue.MULTIPLY;
 
 /**
  * This class is largely based on {@link org.openpdf.text.pdf.PdfGraphics2D}.
@@ -158,7 +161,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     private Stroke _oldStroke;
 
     private float _opacity = 1.0f;
-    private PdfName _blendMode = PdfGState.BM_NORMAL;
+    private PdfName _blendMode = BM_NORMAL;
     private boolean _blendingWarningLogged;
 
     @Nullable
@@ -742,7 +745,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     	if (opacity != _opacity) {
     		PdfGState gs = new PdfGState();
 
-        	gs.setBlendMode(PdfGState.BM_NORMAL);
+        	gs.setBlendMode(BM_NORMAL);
         	gs.setFillOpacity(opacity);
 
         	_currentPage.setGState(gs);
@@ -791,7 +794,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
         // Set the opacity explicitly: setClip() could have reset it
         PdfGState gs = new PdfGState();
-        gs.setBlendMode(PdfGState.BM_NORMAL);
+        gs.setBlendMode(BM_NORMAL);
         gs.setFillOpacity(opacity);
         page.saveState();
         page.setGState(gs);
@@ -806,13 +809,13 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     }
 
     private boolean isBlending() {
-        return !PdfGState.BM_NORMAL.equals(_blendMode);
+        return !BM_NORMAL.equals(_blendMode);
     }
 
     @Override
     public void setBlendMode(IdentValue blendMode) {
-        PdfName pdfBlendMode = blendMode == IdentValue.MULTIPLY ? PdfGState.BM_MULTIPLY : PdfGState.BM_NORMAL;
-        if (_writer.isPdfX() && !PdfGState.BM_NORMAL.equals(pdfBlendMode)) {
+        PdfName pdfBlendMode = blendMode == MULTIPLY ? BM_MULTIPLY : BM_NORMAL;
+        if (_writer.isPdfX() && !BM_NORMAL.equals(pdfBlendMode)) {
             if (!_blendingWarningLogged) {
                 XRLog.render(Level.WARNING, "Ignoring background-blend-mode: blending is not supported in PDF/A and PDF/X documents");
                 _blendingWarningLogged = true;
