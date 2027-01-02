@@ -20,6 +20,7 @@
 package org.xhtmlrenderer.extend;
 
 import org.jspecify.annotations.Nullable;
+import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.derived.BorderPropertySet;
@@ -106,6 +107,25 @@ public interface OutputDevice<T extends FSImage, FontType extends FSFont> {
      * Restores the graphics state saved by the matching {@link #pushTransform(RenderingContext, Box)}.
      */
     default void popTransform() {
+    }
+
+    /**
+     * Paints to an isolated group, so that blend modes don't involve anything painted earlier.
+     * The group as a whole is painted with the current opacity.
+     * Output devices that don't support blending just run the painter.
+     */
+    default void paintIsolated(Rectangle bounds, Runnable painter) {
+        painter.run();
+    }
+
+    /**
+     * Sets how the following images and gradients are blended with what's already painted in the current group,
+     * until the clip is changed. To be used only inside {@link #paintIsolated(Rectangle, Runnable)}.
+     * Output devices that don't support blending ignore it.
+     *
+     * @param blendMode a value of "background-blend-mode"
+     */
+    default void setBlendMode(IdentValue blendMode) {
     }
 
     void setStroke(Stroke s);

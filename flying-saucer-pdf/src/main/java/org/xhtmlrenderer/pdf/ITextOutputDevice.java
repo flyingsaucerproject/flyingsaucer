@@ -42,6 +42,7 @@ import org.openpdf.text.pdf.PdfString;
 import org.openpdf.text.pdf.PdfStructureElement;
 import org.openpdf.text.pdf.PdfTemplate;
 import org.openpdf.text.pdf.PdfTextArray;
+import org.openpdf.text.pdf.PdfTransparencyGroup;
 import org.openpdf.text.pdf.PdfWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,6 +93,7 @@ import java.awt.geom.Line2D;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayDeque;
@@ -156,6 +158,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
     private Stroke _oldStroke;
 
     private float _opacity = 1.0f;
+    private PdfName _blendMode = PdfGState.BM_NORMAL;
 
     @Nullable
     private Area _clip;
@@ -745,6 +748,55 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
         	_opacity = opacity;
     	}
 	}
+
+    @Override
+    public void paintIsolated(Rectangle bounds, Runnable painter) {
+        PdfContentByte page = _currentPage;
+        Color fillColor = _fillColor;
+        Color strokeColor = _strokeColor;
+        Stroke oldStroke = _oldStroke;
+        float opacity = _opacity;
+        Area clip = _clip;
+
+        Rectangle2D box = normalizeMatrix(_transform).createTransformedShape(bounds).getBounds2D();
+        PdfTemplate group = page.createTemplate((float) box.getWidth(), (float) box.getHeight());
+        group.setBoundingBox(new org.openpdf.text.Rectangle(
+                (float) box.getMinX(), (float) box.getMinY(), (float) box.getMaxX(), (float) box.getMaxY()));
+        PdfTransparencyGroup transparency = new PdfTransparencyGroup();
+        transparency.setIsolated(true);
+        group.setGroup(transparency);
+
+        try {
+            _currentPage = group;
+            _fillColor = null;
+            _strokeColor = null;
+            _oldStroke = null;
+            _opacity = 1;
+            group.saveState();
+            painter.run();
+            group.restoreState();
+        } finally {
+            _currentPage = page;
+            _fillColor = fillColor;
+            _strokeColor = strokeColor;
+            _oldStroke = oldStroke;
+            _opacity = opacity;
+            _clip = clip;
+        }
+
+        page.addTemplate(group, 0, 0);
+    }
+
+    @Override
+    public void setBlendMode(IdentValue blendMode) {
+        PdfName pdfBlendMode = blendMode == IdentValue.MULTIPLY ? PdfGState.BM_MULTIPLY : PdfGState.BM_NORMAL;
+        if (!pdfBlendMode.equals(_blendMode)) {
+            PdfGState gs = new PdfGState();
+            gs.setBlendMode(pdfBlendMode);
+            _currentPage.setGState(gs);
+            _blendMode = pdfBlendMode;
+        }
+    }
 
     @Override
     public void setColor(FSColor color) {

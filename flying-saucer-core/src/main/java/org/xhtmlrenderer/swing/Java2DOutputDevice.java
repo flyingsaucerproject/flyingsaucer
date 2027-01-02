@@ -21,6 +21,7 @@ package org.xhtmlrenderer.swing;
 
 import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
+import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.style.derived.FSLinearGradient;
@@ -47,12 +48,15 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.GlyphVector;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
+import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
+
 public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFont> {
-    private final Graphics2D _graphics;
+    private Graphics2D _graphics;
 
     public Java2DOutputDevice(Graphics2D graphics) {
         _graphics = graphics;
@@ -208,6 +212,47 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
         );
 	}
 
+
+    @Override
+    public void paintIsolated(Rectangle bounds, Runnable painter) {
+        Graphics2D target = _graphics;
+        Shape clip = target.getClip();
+        AffineTransform transform = target.getTransform();
+
+        // in device pixels, to keep the quality on HiDPI screens
+        Rectangle visibleBounds = clip == null ? bounds : bounds.intersection(clip.getBounds());
+        Rectangle deviceBounds = transform.createTransformedShape(visibleBounds).getBounds();
+        if (visibleBounds.isEmpty() || deviceBounds.isEmpty()) {
+            return;
+        }
+
+        BufferedImage group = new BufferedImage(deviceBounds.width, deviceBounds.height, TYPE_INT_ARGB);
+        Graphics2D groupGraphics = group.createGraphics();
+        try {
+            groupGraphics.setRenderingHints(target.getRenderingHints());
+            groupGraphics.translate(-deviceBounds.x, -deviceBounds.y);
+            groupGraphics.transform(transform);
+            groupGraphics.setClip(clip);
+            _graphics = groupGraphics;
+            painter.run();
+        } finally {
+            _graphics = target;
+            groupGraphics.dispose();
+        }
+
+        target.setTransform(new AffineTransform());
+        target.drawImage(group, deviceBounds.x, deviceBounds.y, null);
+        target.setTransform(transform);
+    }
+
+    @Override
+    public void setBlendMode(IdentValue blendMode) {
+        if (blendMode == IdentValue.MULTIPLY) {
+            _graphics.setComposite(MultiplyComposite.INSTANCE);
+        } else if (_graphics.getComposite() == MultiplyComposite.INSTANCE) {
+            _graphics.setComposite(AlphaComposite.SrcOver);
+        }
+    }
 
     @Override
     public void setColor(FSColor color) {

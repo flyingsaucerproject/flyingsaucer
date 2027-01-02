@@ -30,6 +30,7 @@ import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSFunction;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.parser.PropertyValue;
+import org.xhtmlrenderer.css.parser.property.LayeredPropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.PrimitivePropertyBuilders;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.style.derived.BorderPropertySet;
@@ -44,7 +45,6 @@ import org.xhtmlrenderer.css.style.derived.RectPropertySet;
 import org.xhtmlrenderer.css.value.FontSpecification;
 import org.xhtmlrenderer.render.FSFont;
 import org.xhtmlrenderer.render.FSFontMetrics;
-import org.xhtmlrenderer.util.GeneralUtil;
 import org.xhtmlrenderer.util.XRLog;
 import org.xhtmlrenderer.util.XRRuntimeException;
 
@@ -55,10 +55,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import java.util.stream.IntStream;
 
 import static java.util.Collections.emptyList;
 import static org.xhtmlrenderer.css.constants.CSSName.PADDING_SIDE_PROPERTIES;
 import static org.xhtmlrenderer.css.constants.CSSName.cssProperty;
+import static org.xhtmlrenderer.css.parser.PropertyValue.Type.VALUE_TYPE_LIST;
 import static org.xhtmlrenderer.css.style.CssKnowledge.BLOCK_EQUIVALENTS;
 import static org.xhtmlrenderer.css.style.CssKnowledge.BORDERS_NOT_ALLOWED;
 import static org.xhtmlrenderer.css.style.CssKnowledge.LAID_OUT_IN_INLINE_CONTEXT;
@@ -118,7 +120,7 @@ public class CalculatedStyle {
     private boolean _bordersAllowed = true;
 
     @Nullable
-    private BackgroundSize _backgroundSize;
+    private List<BackgroundLayer> _backgroundLayers;
 
     /**
      * Cache child styles of this style that have the same cascaded properties
@@ -310,16 +312,67 @@ public class CalculatedStyle {
         }
     }
 
-    public BackgroundSize getBackgroundSize() {
-        if (_backgroundSize == null) {
-            _backgroundSize = createBackgroundSize();
+    /**
+     * @return at least one layer. The first one is the closest to the user.
+     */
+    public List<BackgroundLayer> getBackgroundLayers() {
+        if (_backgroundLayers == null) {
+            _backgroundLayers = createBackgroundLayers();
         }
 
-        return _backgroundSize;
+        return _backgroundLayers;
     }
 
-    private BackgroundSize createBackgroundSize() {
-        FSDerivedValue value = valueByName(CSSName.BACKGROUND_SIZE);
+    /**
+     * The number of layers is defined by "background-image". Shorter lists of other properties are repeated.
+     */
+    private List<BackgroundLayer> createBackgroundLayers() {
+        List<FSDerivedValue> images = layerValues(CSSName.BACKGROUND_IMAGE);
+        List<FSDerivedValue> repeats = layerValues(CSSName.BACKGROUND_REPEAT);
+        List<FSDerivedValue> attachments = layerValues(CSSName.BACKGROUND_ATTACHMENT);
+        List<FSDerivedValue> positions = layerValues(CSSName.BACKGROUND_POSITION);
+        List<FSDerivedValue> sizes = layerValues(CSSName.BACKGROUND_SIZE);
+        List<FSDerivedValue> blendModes = layerValues(CSSName.BACKGROUND_BLEND_MODE);
+
+        return IntStream.range(0, images.size())
+                .mapToObj(i -> new BackgroundLayer(
+                        images.get(i),
+                        repeats.get(i % repeats.size()).asIdentValue(),
+                        attachments.get(i % attachments.size()).asIdentValue(),
+                        createBackgroundPosition(positions.get(i % positions.size())),
+                        createBackgroundSize(sizes.get(i % sizes.size())),
+                        blendModes.get(i % blendModes.size()).asIdentValue()))
+                .toList();
+    }
+
+    /**
+     * See {@link LayeredPropertyBuilder} for the format of multiple layers
+     */
+    private List<FSDerivedValue> layerValues(CSSName cssName) {
+        FSDerivedValue value = valueByName(cssName);
+        if (value instanceof ListValue list) {
+            List<PropertyValue> layers = list.getValues();
+            if (layers.get(0).getPropertyValueType() == VALUE_TYPE_LIST) {
+                return layers.stream().map(layer -> layerValue(cssName, layer)).toList();
+            }
+        }
+        return List.of(value);
+    }
+
+    private FSDerivedValue layerValue(CSSName cssName, PropertyValue layer) {
+        List<PropertyValue> values = layer.getValues();
+        return DerivedValueFactory.newDerivedValue(this, cssName, values.size() == 1 ? values.get(0) : layer);
+    }
+
+    private BackgroundLayer firstBackgroundLayer() {
+        return getBackgroundLayers().get(0);
+    }
+
+    public BackgroundSize getBackgroundSize() {
+        return firstBackgroundLayer().size();
+    }
+
+    private static BackgroundSize createBackgroundSize(FSDerivedValue value) {
         if (value instanceof IdentValue ident) {
             if (ident == IdentValue.COVER) {
                 return new BackgroundSize(false, true, false);
@@ -343,8 +396,11 @@ public class CalculatedStyle {
     }
 
     public BackgroundPosition getBackgroundPosition() {
-        ListValue result = (ListValue) valueByName(CSSName.BACKGROUND_POSITION);
-        List<PropertyValue> values = result.getValues();
+        return firstBackgroundLayer().position();
+    }
+
+    private static BackgroundPosition createBackgroundPosition(FSDerivedValue value) {
+        List<PropertyValue> values = ((ListValue) value).getValues();
 
         return new BackgroundPosition(values.get(0), values.get(1));
     }
@@ -802,15 +858,15 @@ public class CalculatedStyle {
     }
 
     public IdentValue getBackgroundRepeat() {
-        return getIdent(CSSName.BACKGROUND_REPEAT);
+        return firstBackgroundLayer().repeat();
     }
 
     public IdentValue getBackgroundAttachment() {
-        return getIdent(CSSName.BACKGROUND_ATTACHMENT);
+        return firstBackgroundLayer().attachment();
     }
 
     public boolean isFixedBackground() {
-        return getIdent(CSSName.BACKGROUND_ATTACHMENT) == IdentValue.FIXED;
+        return getBackgroundLayers().stream().anyMatch(BackgroundLayer::isFixed);
     }
 
     public boolean isInline() {
@@ -991,15 +1047,17 @@ public class CalculatedStyle {
     }
 
     public boolean isLinearGradient() {
-        FSDerivedValue value = valueByName(CSSName.BACKGROUND_IMAGE);
-        return value instanceof FunctionValue function &&
-            GeneralUtil.ciEquals(function.getFunction().getName(), "linear-gradient");
+        return firstBackgroundLayer().isLinearGradient();
     }
 
     public FSLinearGradient getLinearGradient(final CssContext cssContext, final int w, final int h) {
-        assert isLinearGradient();
+        return getLinearGradient(firstBackgroundLayer(), cssContext, w, h);
+    }
 
-        final FunctionValue value = (FunctionValue) valueByName(CSSName.BACKGROUND_IMAGE);
+    public FSLinearGradient getLinearGradient(BackgroundLayer layer, CssContext cssContext, int w, int h) {
+        assert layer.isLinearGradient();
+
+        FunctionValue value = (FunctionValue) layer.image();
         return new FSLinearGradient(value.getFunction(), this, w, h, cssContext);
     }
 
@@ -1019,13 +1077,11 @@ public class CalculatedStyle {
     }
 
     public boolean isHorizontalBackgroundRepeat() {
-        IdentValue value = getIdent(CSSName.BACKGROUND_REPEAT);
-        return value == IdentValue.REPEAT_X || value == IdentValue.REPEAT;
+        return firstBackgroundLayer().isHorizontalRepeat();
     }
 
     public boolean isVerticalBackgroundRepeat() {
-        IdentValue value = getIdent(CSSName.BACKGROUND_REPEAT);
-        return value == IdentValue.REPEAT_Y || value == IdentValue.REPEAT;
+        return firstBackgroundLayer().isVerticalRepeat();
     }
 
     public boolean isTopAuto() {

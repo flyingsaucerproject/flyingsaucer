@@ -27,7 +27,7 @@ import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.parser.PropertyValue;
-import org.xhtmlrenderer.css.style.BackgroundPosition;
+import org.xhtmlrenderer.css.style.BackgroundLayer;
 import org.xhtmlrenderer.css.style.BackgroundSize;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.css.style.CssContext;
@@ -197,16 +197,13 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
     }
 
     @Nullable
-    private FSImage getBackgroundImage(RenderingContext c, CalculatedStyle style) {
-    	if (! style.isIdent(CSSName.BACKGROUND_IMAGE, IdentValue.NONE)) {
-            String uri = style.getStringProperty(CSSName.BACKGROUND_IMAGE);
-            try {
-                return c.getUac().getImageResource(uri).getImage();
-            } catch (Exception ex) {
-                Uu.p(ex);
-            }
+    private T getBackgroundImage(RenderingContext c, BackgroundLayer layer) {
+        try {
+            return (T) c.getUac().getImageResource(layer.image().asString()).getImage();
+        } catch (Exception ex) {
+            Uu.p(ex);
+            return null;
         }
-        return null;
     }
 
     @Override
@@ -239,127 +236,125 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
 
         FSColor backgroundColor = style.getBackgroundColor();
 
-        FSLinearGradient backgroundLinearGradient = null;
-        T backgroundImage = null;
+        boolean hasColor = backgroundColor != null && backgroundColor != FSRGBColor.TRANSPARENT;
+        List<BackgroundLayer> layers = style.getBackgroundLayers().stream().filter(BackgroundLayer::hasImage).toList();
 
-        if (style.isLinearGradient())
-        {
-        	// TODO: Is this the correct width to use?
-        	backgroundLinearGradient = style.getLinearGradient(c, bgImageContainer.width, bgImageContainer.height);
-        }
-        else
-        {
-        	backgroundImage = (T) getBackgroundImage(c, style);
-        }
-
-        // If the image width or height is zero, then there's nothing to draw.
-        // Also prevents infinite loop when trying to tile an image with zero size.
-        if (backgroundImage == null || backgroundImage.getHeight() == 0 || backgroundImage.getWidth() == 0) {
-            backgroundImage = null;
-        }
-
-        if ( (backgroundColor == null || backgroundColor == FSRGBColor.TRANSPARENT) &&
-                backgroundImage == null && backgroundLinearGradient == null) {
+        if (!hasColor && layers.isEmpty()) {
             return;
         }
 
-        Area borderBounds = new Area(BorderPainter.generateBorderBounds(backgroundBounds, border, false));
+        // The lowest layer has nothing to blend with, unless there is a color behind it
+        boolean blended = layers.stream()
+                .limit(hasColor ? layers.size() : layers.size() - 1)
+                .anyMatch(BackgroundLayer::isBlended);
 
-        Shape oldclip = getClip();
-        if(oldclip != null) {
-            // we need to respect the clip sent to us, get the intersection between the old and the new
-            borderBounds.intersect(new Area(oldclip));
-        }
+        Runnable painter = () -> {
+            Area borderBounds = new Area(BorderPainter.generateBorderBounds(backgroundBounds, border, false));
 
-        if (backgroundColor != null && backgroundColor != FSRGBColor.TRANSPARENT) {
-            setColor(backgroundColor);
-            fill(borderBounds);
-        }
-
-        if (backgroundImage != null || backgroundLinearGradient != null) {
-            setClip(borderBounds);
-            Rectangle localBGImageContainer = bgImageContainer;
-            if (style.isFixedBackground()) {
-                localBGImageContainer = c.getViewportRectangle();
+            Shape oldclip = getClip();
+            if (oldclip != null) {
+                // we need to respect the clip sent to us, get the intersection between the old and the new
+                borderBounds.intersect(new Area(oldclip));
             }
 
-            int xoff = localBGImageContainer.x;
-            int yoff = localBGImageContainer.y;
-
-            if (border != null) {
-                xoff += (int)border.left();
-                yoff += (int)border.top();
+            if (hasColor) {
+                setColor(backgroundColor);
+                fill(borderBounds);
             }
 
-            clip(borderBounds);
-
-        	if (backgroundLinearGradient != null)
-        	{
-        		drawLinearGradient(backgroundLinearGradient,
-        		backgroundBounds.x, backgroundBounds.y, backgroundBounds.width, backgroundBounds.height);
-        		setClip(oldclip);
-        		return;
-        	}
-
-            if (backgroundImage != null)
-            {
-                backgroundImage = (T) scaleBackgroundImage(c, style, localBGImageContainer, backgroundImage);
-            }
-
-            // "background-size" can make the image empty: nothing to draw, and tiling would never end
-            if (backgroundImage.getWidth() == 0 || backgroundImage.getHeight() == 0) {
+            if (!layers.isEmpty()) {
+                // the first layer is the closest to the user
+                for (int i = layers.size() - 1; i >= 0; i--) {
+                    setClip(borderBounds);
+                    paintBackgroundLayer(c, style, layers.get(i), blended, backgroundBounds, bgImageContainer, border);
+                }
                 setClip(oldclip);
-                return;
             }
+        };
 
-            float imageWidth = backgroundImage.getWidth();
-            float imageHeight = backgroundImage.getHeight();
+        if (blended) {
+            paintIsolated(backgroundBounds, painter);
+        } else {
+            painter.run();
+        }
+    }
 
-            BackgroundPosition position = style.getBackgroundPosition();
-            xoff += calcOffset(
-                    c, style, position.getHorizontal(), localBGImageContainer.width, imageWidth);
-            yoff += calcOffset(
-                    c, style, position.getVertical(), localBGImageContainer.height, imageHeight);
+    private void paintBackgroundLayer(
+            RenderingContext c, CalculatedStyle style, BackgroundLayer layer, boolean blended,
+            Rectangle backgroundBounds, Rectangle bgImageContainer,
+            @Nullable BorderPropertySet border) {
+        IdentValue blendMode = blended ? layer.blendMode() : IdentValue.NORMAL;
 
-            boolean hrepeat = style.isHorizontalBackgroundRepeat();
-            boolean vrepeat = style.isVerticalBackgroundRepeat();
+        if (layer.isLinearGradient()) {
+            // TODO: Is this the correct width to use?
+            FSLinearGradient gradient = style.getLinearGradient(layer, c, bgImageContainer.width, bgImageContainer.height);
+            setBlendMode(blendMode);
+            drawLinearGradient(gradient,
+                    backgroundBounds.x, backgroundBounds.y, backgroundBounds.width, backgroundBounds.height);
+            setBlendMode(IdentValue.NORMAL);
+            return;
+        }
 
-            if (! hrepeat && ! vrepeat) {
-                Rectangle imageBounds = new Rectangle(xoff, yoff, (int)imageWidth, (int)imageHeight);
-                if (imageBounds.intersects(backgroundBounds))
-                {
-               		drawImage(backgroundImage, xoff, yoff);
-                }
-            } else if (hrepeat && vrepeat) {
-                paintTiles(
-                        backgroundImage,
-                        adjustTo(backgroundBounds.x, xoff, (int)imageWidth),
-                        adjustTo(backgroundBounds.y, yoff, (int)imageHeight),
-                        backgroundBounds.x + backgroundBounds.width,
-                        backgroundBounds.y + backgroundBounds.height);
-            } else if (hrepeat) {
-                xoff = adjustTo(backgroundBounds.x, xoff, (int)imageWidth);
-                Rectangle imageBounds = new Rectangle(xoff, yoff, (int)imageWidth, (int)imageHeight);
-                if (imageBounds.intersects(backgroundBounds)) {
-                    paintHorizontalBand(
-                            backgroundImage,
-                            xoff,
-                            yoff,
-                            backgroundBounds.x + backgroundBounds.width);
-                }
+        T originalImage = getBackgroundImage(c, layer);
+        if (originalImage == null || isEmpty(originalImage)) {
+            return;
+        }
+
+        Rectangle container = layer.isFixed() ? c.getViewportRectangle() : bgImageContainer;
+        T image = (T) scaleBackgroundImage(c, style, layer.size(), container, originalImage);
+
+        // "background-size" can make the image empty: nothing to draw, and tiling would never end
+        if (isEmpty(image)) {
+            return;
+        }
+
+        setBlendMode(blendMode);
+        paintBackgroundImage(c, style, layer, backgroundBounds, container, border, image);
+        setBlendMode(IdentValue.NORMAL);
+    }
+
+    private static boolean isEmpty(FSImage image) {
+        return image.getWidth() == 0 || image.getHeight() == 0;
+    }
+
+    private void paintBackgroundImage(
+            RenderingContext c, CalculatedStyle style, BackgroundLayer layer,
+            Rectangle backgroundBounds, Rectangle container,
+            @Nullable BorderPropertySet border, T image) {
+        int imageWidth = image.getWidth();
+        int imageHeight = image.getHeight();
+
+        int xoff = container.x + calcOffset(c, style, layer.position().getHorizontal(), container.width, imageWidth);
+        int yoff = container.y + calcOffset(c, style, layer.position().getVertical(), container.height, imageHeight);
+
+        if (border != null) {
+            xoff += (int) border.left();
+            yoff += (int) border.top();
+        }
+
+        boolean hrepeat = layer.isHorizontalRepeat();
+        boolean vrepeat = layer.isVerticalRepeat();
+
+        if (hrepeat) {
+            xoff = adjustTo(backgroundBounds.x, xoff, imageWidth);
+        }
+        if (vrepeat) {
+            yoff = adjustTo(backgroundBounds.y, yoff, imageHeight);
+        }
+
+        int right = backgroundBounds.x + backgroundBounds.width;
+        int bottom = backgroundBounds.y + backgroundBounds.height;
+
+        if (hrepeat && vrepeat) {
+            paintTiles(image, xoff, yoff, right, bottom);
+        } else if (new Rectangle(xoff, yoff, imageWidth, imageHeight).intersects(backgroundBounds)) {
+            if (hrepeat) {
+                paintHorizontalBand(image, xoff, yoff, right);
             } else if (vrepeat) {
-                yoff = adjustTo(backgroundBounds.y, yoff, (int)imageHeight);
-                Rectangle imageBounds = new Rectangle(xoff, yoff, (int)imageWidth, (int)imageHeight);
-                if (imageBounds.intersects(backgroundBounds)) {
-                    paintVerticalBand(
-                            backgroundImage,
-                            xoff,
-                            yoff,
-                            backgroundBounds.y + backgroundBounds.height);
-                }
+                paintVerticalBand(image, xoff, yoff, bottom);
+            } else {
+                drawImage(image, xoff, yoff);
             }
-
-            setClip(oldclip);
         }
     }
 
@@ -424,9 +419,7 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
     }
 
     @CheckReturnValue
-    private FSImage scaleBackgroundImage(CssContext c, CalculatedStyle style, Rectangle backgroundContainer, FSImage image) {
-        BackgroundSize backgroundSize = style.getBackgroundSize();
-
+    private FSImage scaleBackgroundImage(CssContext c, CalculatedStyle style, BackgroundSize backgroundSize, Rectangle backgroundContainer, FSImage image) {
         if (! backgroundSize.isBothAuto()) {
             if (backgroundSize.isCover() || backgroundSize.isContain()) {
                 int testHeight = (int)((double)image.getHeight() * backgroundContainer.width / image.getWidth());

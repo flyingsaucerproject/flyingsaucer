@@ -43,6 +43,19 @@
       border: 2px solid black;
       border-radius: 20px;
     }
+    .blended {
+      background-size: contain;
+      background-color: #c0ffc0;
+      background-blend-mode: multiply;
+    }
+    .layers {
+      background-image: url("flyingsaucer.png"), url("flyingsaucer.png"), linear-gradient(to right, #c0c0ff, #ffc0c0);
+      background-position: left, right, center;
+      background-size: contain;
+    }
+    .blended-layers {
+      background-blend-mode: multiply;
+    }
   </style>
 </head>
 
@@ -60,6 +73,11 @@
     <div class="colored background">Background image with a background color<br/>over a few text lines</div>
     <div class="repeat background">Repeated background image<br/>over a few text lines</div>
     <div class="rounded background">Repeated background image<br/>over a few text lines.<br/>This time with rounded corners.</div>
+    <div class="blended background">Background image multiplied<br/>by a background color</div>
+
+    <h2>Multiple background images</h2>
+    <div class="layers background">Two images over a gradient</div>
+    <div class="layers blended-layers background">Two images multiplied by a gradient</div>
   </div>
 </body>
 </html>

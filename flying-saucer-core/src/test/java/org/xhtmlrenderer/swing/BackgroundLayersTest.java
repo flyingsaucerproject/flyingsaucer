@@ -1,0 +1,187 @@
+package org.xhtmlrenderer.swing;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.xhtmlrenderer.simple.Graphics2DRenderer;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static java.awt.Color.BLUE;
+import static java.awt.Color.GREEN;
+import static java.awt.Color.RED;
+import static java.awt.Color.WHITE;
+import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
+import static java.awt.image.BufferedImage.TYPE_INT_RGB;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.xhtmlrenderer.util.ImageUtil.withGraphics;
+
+class BackgroundLayersTest {
+    private static final int SIZE = 40;
+    private static final Color BROWN = new Color(200, 100, 50);
+
+    @TempDir
+    private Path dir;
+
+    @BeforeEach
+    void createImages() throws IOException {
+        createImage("red.png", RED);
+        createImage("blue.png", BLUE);
+        createImage("brown.png", BROWN);
+        createImage("transparent.png", new Color(0, 0, 0, 0));
+    }
+
+    @Test
+    void everyLayerHasItsOwnPosition() throws IOException {
+        BufferedImage image = render("""
+            background-color: lime;
+            background-image: url(red.png), url(blue.png);
+            background-position: 0 0, 100% 100%;
+            background-repeat: no-repeat;
+            """);
+
+        assertThat(color(image, 5, 5)).isEqualTo(RED);
+        assertThat(color(image, 35, 35)).isEqualTo(BLUE);
+        assertThat(color(image, 35, 5)).isEqualTo(GREEN);
+    }
+
+    @Test
+    void everyLayerHasItsOwnSizeAndRepeat() throws IOException {
+        BufferedImage image = render("""
+            background-image: url(red.png), url(blue.png);
+            background-size: 20px 20px, cover;
+            background-repeat: repeat-x, no-repeat;
+            """);
+
+        assertThat(color(image, 5, 15)).isEqualTo(RED);
+        assertThat(color(image, 35, 15)).isEqualTo(RED);
+        assertThat(color(image, 5, 25)).isEqualTo(BLUE);
+        assertThat(color(image, 35, 35)).isEqualTo(BLUE);
+    }
+
+    @Test
+    void firstLayerIsOnTop() throws IOException {
+        assertThat(color(render("background-image: url(red.png), url(blue.png)"), 5, 5)).isEqualTo(RED);
+        assertThat(color(render("background-image: url(transparent.png), url(blue.png)"), 5, 5)).isEqualTo(BLUE);
+        assertThat(color(render("background-image: none, url(blue.png)"), 5, 5)).isEqualTo(BLUE);
+        assertThat(color(render("background-image: url(missing.png), linear-gradient(to right, blue, blue)"), 15, 15)).isEqualTo(BLUE);
+    }
+
+    @Test
+    void shorthand() throws IOException {
+        BufferedImage image = render("background: url(red.png) no-repeat, url(blue.png) repeat-x bottom lime");
+
+        assertThat(color(image, 5, 5)).isEqualTo(RED);
+        assertThat(color(image, 35, 5)).isEqualTo(GREEN);
+        assertThat(color(image, 35, 35)).isEqualTo(BLUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "background-color: rgb(128, 64, 32); background-image: url(brown.png)",
+        "background-image: url(brown.png), linear-gradient(to right, rgb(128, 64, 32), rgb(128, 64, 32))",
+        "background-image: linear-gradient(to right, rgb(128, 64, 32), rgb(128, 64, 32)), url(brown.png)",
+    })
+    void multiply(String css) throws IOException {
+        assertThat(color(render(css + "; background-blend-mode: multiply"), 5, 5)).isEqualTo(new Color(100, 25, 6));
+    }
+
+    @Test
+    void onlyLayersWithBlendModeAreBlended() throws IOException {
+        assertThat(color(render("""
+            background-color: rgb(128, 64, 32);
+            background-image: url(transparent.png), url(brown.png);
+            background-blend-mode: multiply, normal;
+            """), 5, 5)).isEqualTo(BROWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "background-image: url(brown.png)",
+        "background-image: none, url(brown.png)",
+        "background-image: url(transparent.png), url(brown.png)",
+    })
+    void isNotBlendedWithContentBehindTheElement(String css) throws IOException {
+        assertThat(color(render(css + "; background-blend-mode: multiply", "background-color: lime"), 5, 5)).isEqualTo(BROWN);
+    }
+
+    @Test
+    void opacityIsAppliedToBlendedLayersAsWhole() throws IOException {
+        Color color = color(render("""
+            opacity: 0.5;
+            background-color: rgb(128, 64, 32);
+            background-image: url(brown.png);
+            background-blend-mode: multiply;
+            """), 5, 5);
+
+        // (100, 25, 6) over white
+        assertThat(color.getRed()).isBetween(176, 179);
+        assertThat(color.getGreen()).isBetween(139, 141);
+        assertThat(color.getBlue()).isBetween(129, 131);
+    }
+
+    @Test
+    void blendedLayersOnHiDpiScreen() throws IOException {
+        Graphics2DRenderer renderer = new Graphics2DRenderer(createPage("""
+            background: url(brown.png) no-repeat 20px 20px rgb(128, 64, 32);
+            background-blend-mode: multiply;
+            """, ""));
+        BufferedImage image = new BufferedImage(2 * SIZE, 2 * SIZE, TYPE_INT_RGB);
+        withGraphics(image, g -> {
+            g.setColor(WHITE);
+            g.fillRect(0, 0, 2 * SIZE, 2 * SIZE);
+            g.scale(2, 2);
+            g.setClip(0, 0, SIZE, SIZE);
+            renderer.layout(g, new Dimension(SIZE, SIZE));
+            renderer.render(g);
+        });
+
+        assertThat(color(image, 38, 38)).isEqualTo(new Color(128, 64, 32));
+        assertThat(color(image, 42, 42)).isEqualTo(new Color(100, 25, 6));
+        assertThat(color(image, 58, 58)).isEqualTo(new Color(100, 25, 6));
+        assertThat(color(image, 62, 62)).isEqualTo(new Color(128, 64, 32));
+    }
+
+    private void createImage(String name, Color color) throws IOException {
+        BufferedImage image = new BufferedImage(10, 10, TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(color);
+        graphics.fillRect(0, 0, 10, 10);
+        graphics.dispose();
+        ImageIO.write(image, "png", dir.resolve(name).toFile());
+    }
+
+    private BufferedImage render(String css) throws IOException {
+        return render(css, "");
+    }
+
+    private BufferedImage render(String css, String bodyCss) throws IOException {
+        return Graphics2DRenderer.renderToImage(createPage(css, bodyCss), SIZE, SIZE);
+    }
+
+    private String createPage(String css, String bodyCss) throws IOException {
+        return Files.writeString(dir.resolve("page.xhtml"), """
+            <html xmlns="http://www.w3.org/1999/xhtml">
+              <head><style>
+                html, body { margin: 0; padding: 0 }
+                body { %s }
+                div { width: 40px; height: 40px; %s }
+              </style></head>
+              <body><div></div></body>
+            </html>
+            """.formatted(bodyCss, css)).toUri().toString();
+    }
+
+    private static Color color(BufferedImage image, int x, int y) {
+        return new Color(image.getRGB(x, y));
+    }
+}

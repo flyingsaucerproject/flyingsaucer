@@ -33,6 +33,7 @@ import org.xhtmlrenderer.css.parser.property.CounterPropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.FontPropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.ListStylePropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.OneToFourPropertyBuilders;
+import org.xhtmlrenderer.css.parser.property.LayeredPropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.PrimitivePropertyBuilders;
 import org.xhtmlrenderer.css.parser.property.PropertyBuilder;
 import org.xhtmlrenderer.css.parser.property.QuotesPropertyBuilder;
@@ -165,7 +166,7 @@ public final class CSSName implements Comparable<CSSName> {
                     PRIMITIVE,
                     "none",
                     NOT_INHERITED,
-                    new PrimitivePropertyBuilders.BackgroundImage()
+                    new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundImage())
             );
 
     /**
@@ -177,7 +178,7 @@ public final class CSSName implements Comparable<CSSName> {
                     PRIMITIVE,
                     "repeat",
                     NOT_INHERITED,
-                    new PrimitivePropertyBuilders.BackgroundRepeat()
+                    new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundRepeat())
             );
 
     /**
@@ -189,7 +190,7 @@ public final class CSSName implements Comparable<CSSName> {
                     PRIMITIVE,
                     "scroll",
                     NOT_INHERITED,
-                    new PrimitivePropertyBuilders.BackgroundAttachment()
+                    new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundAttachment())
             );
 
     /**
@@ -201,7 +202,7 @@ public final class CSSName implements Comparable<CSSName> {
                     PRIMITIVE,
                     "0% 0%",
                     NOT_INHERITED,
-                    new PrimitivePropertyBuilders.BackgroundPosition()
+                    new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundPosition())
             );
 
     public static final CSSName BACKGROUND_SIZE =
@@ -210,7 +211,16 @@ public final class CSSName implements Comparable<CSSName> {
                 PRIMITIVE,
                 "auto auto",
                 NOT_INHERITED,
-                new PrimitivePropertyBuilders.BackgroundSize()
+                new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundSize())
+        );
+
+    public static final CSSName BACKGROUND_BLEND_MODE =
+        addProperty(
+                "background-blend-mode",
+                PRIMITIVE,
+                "normal",
+                NOT_INHERITED,
+                new LayeredPropertyBuilder(new PrimitivePropertyBuilders.BackgroundBlendMode())
         );
 
     /**

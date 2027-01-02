@@ -139,6 +139,7 @@ public final class IdentValue implements FSDerivedValue {
     public static final IdentValue LTR = addValue("ltr");
     public static final IdentValue MARKER = addValue("marker");
     public static final IdentValue MIDDLE = addValue("middle");
+    public static final IdentValue MULTIPLY = addValue("multiply");
     public static final IdentValue NO_CLOSE_QUOTE = addValue("no-close-quote");
     public static final IdentValue NO_OPEN_QUOTE = addValue("no-open-quote");
     public static final IdentValue NO_REPEAT = addValue("no-repeat");
