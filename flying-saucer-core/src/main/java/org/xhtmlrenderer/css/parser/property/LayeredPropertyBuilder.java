@@ -4,7 +4,6 @@ import org.w3c.dom.css.CSSPrimitiveValue;
 import org.xhtmlrenderer.css.constants.CSSName;
 import org.xhtmlrenderer.css.parser.CSSParseException;
 import org.xhtmlrenderer.css.parser.PropertyValue;
-import org.xhtmlrenderer.css.parser.Token;
 import org.xhtmlrenderer.css.sheet.PropertyDeclaration;
 import org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin;
 
@@ -12,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.xhtmlrenderer.css.parser.PropertyValue.Type.VALUE_TYPE_LIST;
+import static org.xhtmlrenderer.css.parser.Token.TK_COMMA;
 
 /**
  * Parses a property with a comma-separated list of values, one for every background layer.
@@ -45,7 +45,7 @@ public class LayeredPropertyBuilder extends AbstractPropertyBuilder {
         List<List<PropertyValue>> layers = new ArrayList<>();
         for (CSSPrimitiveValue cssValue : values) {
             PropertyValue value = (PropertyValue) cssValue;
-            if (layers.isEmpty() || value.getOperator() == Token.TK_COMMA) {
+            if (layers.isEmpty() || value.getOperator() == TK_COMMA) {
                 layers.add(new ArrayList<>());
             }
             layers.get(layers.size() - 1).add(value);

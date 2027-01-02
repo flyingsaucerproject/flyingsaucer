@@ -272,7 +272,10 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
             }
         };
 
-        if (blended) {
+        // Opacity is applied to the whole background: lower layers should not show through the upper ones
+        boolean translucent = style.getOpacity() < 1 && layers.size() + (hasColor ? 1 : 0) > 1;
+
+        if (blended || translucent) {
             paintIsolated(backgroundBounds, painter);
         } else {
             painter.run();

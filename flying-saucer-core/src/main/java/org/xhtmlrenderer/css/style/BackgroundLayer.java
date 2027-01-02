@@ -3,6 +3,12 @@ package org.xhtmlrenderer.css.style;
 import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.style.derived.FunctionValue;
 
+import static org.xhtmlrenderer.css.constants.IdentValue.FIXED;
+import static org.xhtmlrenderer.css.constants.IdentValue.NONE;
+import static org.xhtmlrenderer.css.constants.IdentValue.NORMAL;
+import static org.xhtmlrenderer.css.constants.IdentValue.REPEAT;
+import static org.xhtmlrenderer.css.constants.IdentValue.REPEAT_X;
+import static org.xhtmlrenderer.css.constants.IdentValue.REPEAT_Y;
 import static org.xhtmlrenderer.util.GeneralUtil.ciEquals;
 
 /**
@@ -19,7 +25,7 @@ public record BackgroundLayer(
         IdentValue blendMode
 ) {
     public boolean hasImage() {
-        return image != IdentValue.NONE;
+        return image != NONE;
     }
 
     public boolean isLinearGradient() {
@@ -27,18 +33,18 @@ public record BackgroundLayer(
     }
 
     public boolean isFixed() {
-        return attachment == IdentValue.FIXED;
+        return attachment == FIXED;
     }
 
     public boolean isHorizontalRepeat() {
-        return repeat == IdentValue.REPEAT_X || repeat == IdentValue.REPEAT;
+        return repeat == REPEAT_X || repeat == REPEAT;
     }
 
     public boolean isVerticalRepeat() {
-        return repeat == IdentValue.REPEAT_Y || repeat == IdentValue.REPEAT;
+        return repeat == REPEAT_Y || repeat == REPEAT;
     }
 
     public boolean isBlended() {
-        return blendMode != IdentValue.NORMAL;
+        return blendMode != NORMAL;
     }
 }

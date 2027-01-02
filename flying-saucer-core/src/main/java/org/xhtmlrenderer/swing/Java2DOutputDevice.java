@@ -56,6 +56,9 @@ import java.util.List;
 import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
 
 public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFont> {
+    private static final int MAX_GROUP_PIXELS = 4 * 1024 * 1024;
+
+    /** Temporarily replaced while painting an isolated group */
     private Graphics2D _graphics;
 
     public Java2DOutputDevice(Graphics2D graphics) {
@@ -215,9 +218,8 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
 
     @Override
     public void paintIsolated(Rectangle bounds, Runnable painter) {
-        Graphics2D target = _graphics;
-        Shape clip = target.getClip();
-        AffineTransform transform = target.getTransform();
+        Shape clip = _graphics.getClip();
+        AffineTransform transform = _graphics.getTransform();
 
         // in device pixels, to keep the quality on HiDPI screens
         Rectangle visibleBounds = clip == null ? bounds : bounds.intersection(clip.getBounds());
@@ -226,13 +228,25 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
             return;
         }
 
+        // Without a clip, the element can be much bigger than the drawing surface. Paint it by parts to save memory.
+        int bandHeight = Math.max(1, MAX_GROUP_PIXELS / deviceBounds.width);
+        int bottom = deviceBounds.y + deviceBounds.height;
+        for (int y = deviceBounds.y; y < bottom; y += bandHeight) {
+            paintGroup(new Rectangle(deviceBounds.x, y, deviceBounds.width, Math.min(bandHeight, bottom - y)), painter);
+        }
+    }
+
+    private void paintGroup(Rectangle deviceBounds, Runnable painter) {
+        Graphics2D target = _graphics;
+        AffineTransform transform = target.getTransform();
+
         BufferedImage group = new BufferedImage(deviceBounds.width, deviceBounds.height, TYPE_INT_ARGB);
         Graphics2D groupGraphics = group.createGraphics();
         try {
             groupGraphics.setRenderingHints(target.getRenderingHints());
             groupGraphics.translate(-deviceBounds.x, -deviceBounds.y);
             groupGraphics.transform(transform);
-            groupGraphics.setClip(clip);
+            groupGraphics.setClip(target.getClip());
             _graphics = groupGraphics;
             painter.run();
         } finally {

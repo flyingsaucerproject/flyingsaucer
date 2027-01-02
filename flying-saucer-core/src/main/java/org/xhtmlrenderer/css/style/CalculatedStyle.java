@@ -1209,8 +1209,8 @@ public class CalculatedStyle {
     }
 
     public boolean isHasBackground() {
-        return !(isIdent(CSSName.BACKGROUND_COLOR, IdentValue.TRANSPARENT) &&
-            isIdent(CSSName.BACKGROUND_IMAGE, IdentValue.NONE));
+        return !isIdent(CSSName.BACKGROUND_COLOR, IdentValue.TRANSPARENT) ||
+            getBackgroundLayers().stream().anyMatch(BackgroundLayer::hasImage);
     }
 
     @Nullable

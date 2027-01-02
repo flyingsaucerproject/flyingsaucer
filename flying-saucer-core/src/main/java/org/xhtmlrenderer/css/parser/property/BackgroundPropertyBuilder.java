@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static org.xhtmlrenderer.css.constants.IdentValue.TRANSPARENT;
+
 public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
     // [<'background-color'> || <'background-image'> || <'background-repeat'> ||
     // <'background-attachment'> || <'background-position'>]# | inherit
@@ -66,6 +68,10 @@ public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
             return buildLayer(layers.get(0), origin, important);
         }
 
+        if (layers.subList(0, layers.size() - 1).stream().flatMap(List::stream).anyMatch(this::isColor)) {
+            throw new CSSParseException("A background-color is allowed only in the last layer", -1);
+        }
+
         List<List<PropertyDeclaration>> declarations = layers.stream()
                 .map(layer -> buildLayer(layer, origin, important))
                 .toList();
@@ -74,19 +80,22 @@ public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
                 .toList();
     }
 
+    private boolean isColor(PropertyValue value) {
+        return switch (value.getPrimitiveType()) {
+            case CSSPrimitiveValue.CSS_RGBCOLOR -> true;
+            case CSSPrimitiveValue.CSS_IDENT -> Conversions.getColor(value.getStringValue()) != null ||
+                IdentValue.valueOf(value.getStringValue()) == TRANSPARENT;
+            default -> false;
+        };
+    }
+
     private PropertyValue joinLayers(CSSName property, int index, List<List<PropertyDeclaration>> layers) {
         List<PropertyValue> values = layers.stream()
                 .map(layer -> (PropertyValue) layer.get(index).getValue())
                 .toList();
-        if (property != CSSName.BACKGROUND_COLOR) {
-            return LayeredPropertyBuilder.joinLayers(values);
-        }
-
-        int last = values.size() - 1;
-        if (values.subList(0, last).stream().anyMatch(color -> color.getIdentValue() != IdentValue.TRANSPARENT)) {
-            throw new CSSParseException("A background-color is allowed only in the last layer", -1);
-        }
-        return values.get(last);
+        return property == CSSName.BACKGROUND_COLOR ?
+            values.get(values.size() - 1) :
+            LayeredPropertyBuilder.joinLayers(values);
     }
 
     /**

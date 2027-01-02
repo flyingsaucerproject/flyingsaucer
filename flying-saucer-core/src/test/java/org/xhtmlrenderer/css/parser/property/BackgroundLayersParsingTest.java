@@ -51,8 +51,12 @@ class BackgroundLayersParsingTest {
         "background-image: url(a.png), inherit",
         "background-repeat: no-repeat, left",
         "background-size: cover, -1px 10px",
+        "background-size: auto, -1px",
+        "background-size: -1px",
         "background-blend-mode: multiply, unknown",
         "background: red url(a.png), url(b.png)",
+        "background: #ff0000 url(a.png), url(b.png)",
+        "background: transparent url(a.png), url(b.png)",
     })
     void declarationWithInvalidLayerIsIgnored(String css) {
         assertThat(parse(css)).isEmpty();

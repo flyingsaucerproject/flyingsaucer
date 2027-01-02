@@ -5,16 +5,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.simple.Graphics2DRenderer;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import static java.awt.Color.BLUE;
 import static java.awt.Color.GREEN;
@@ -129,12 +133,48 @@ class BackgroundLayersTest {
         assertThat(color.getBlue()).isBetween(129, 131);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "background-image: url(red.png), url(blue.png)",
+        "background: url(red.png) blue",
+    })
+    void lowerLayersDontShowThroughTheUpperOnes(String css) throws IOException {
+        Color color = color(render(css + "; opacity: 0.5"), 5, 5);
+
+        assertThat(color.getRed()).isEqualTo(255);
+        assertThat(color.getGreen()).isBetween(126, 129);
+        assertThat(color.getBlue()).isBetween(126, 129);
+    }
+
+    @Test
+    void htmlWithoutImagesInLayersUsesBackgroundOfBody() throws IOException {
+        BufferedImage image = render("width: 10px", "width: 10px; background-color: lime", "background-image: none, none");
+
+        assertThat(color(image, 35, 5)).isEqualTo(GREEN);
+    }
+
+    @Test
+    void hugeBlendedElementIsPaintedByParts() {
+        BufferedImage image = new BufferedImage(1000, 10_000, TYPE_INT_RGB);
+        Java2DOutputDevice device = new Java2DOutputDevice(image);
+        AtomicInteger parts = new AtomicInteger();
+
+        device.paintIsolated(new Rectangle(0, 0, 1000, 10_000), () -> {
+            parts.incrementAndGet();
+            device.setColor(new FSRGBColor(200, 100, 50));
+            device.fillRect(0, 0, 1000, 10_000);
+        });
+
+        assertThat(parts).hasValue(3);
+        assertThat(IntStream.range(0, 10_000).mapToObj(y -> color(image, 500, y))).containsOnly(BROWN);
+    }
+
     @Test
     void blendedLayersOnHiDpiScreen() throws IOException {
         Graphics2DRenderer renderer = new Graphics2DRenderer(createPage("""
             background: url(brown.png) no-repeat 20px 20px rgb(128, 64, 32);
             background-blend-mode: multiply;
-            """, ""));
+            """, "", ""));
         BufferedImage image = new BufferedImage(2 * SIZE, 2 * SIZE, TYPE_INT_RGB);
         withGraphics(image, g -> {
             g.setColor(WHITE);
@@ -165,20 +205,25 @@ class BackgroundLayersTest {
     }
 
     private BufferedImage render(String css, String bodyCss) throws IOException {
-        return Graphics2DRenderer.renderToImage(createPage(css, bodyCss), SIZE, SIZE);
+        return render(css, bodyCss, "");
     }
 
-    private String createPage(String css, String bodyCss) throws IOException {
+    private BufferedImage render(String css, String bodyCss, String htmlCss) throws IOException {
+        return Graphics2DRenderer.renderToImage(createPage(css, bodyCss, htmlCss), SIZE, SIZE);
+    }
+
+    private String createPage(String css, String bodyCss, String htmlCss) throws IOException {
         return Files.writeString(dir.resolve("page.xhtml"), """
             <html xmlns="http://www.w3.org/1999/xhtml">
               <head><style>
                 html, body { margin: 0; padding: 0 }
+                html { %s }
                 body { %s }
                 div { width: 40px; height: 40px; %s }
               </style></head>
               <body><div></div></body>
             </html>
-            """.formatted(bodyCss, css)).toUri().toString();
+            """.formatted(htmlCss, bodyCss, css)).toUri().toString();
     }
 
     private static Color color(BufferedImage image, int x, int y) {

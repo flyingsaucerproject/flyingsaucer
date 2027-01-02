@@ -159,6 +159,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
     private float _opacity = 1.0f;
     private PdfName _blendMode = PdfGState.BM_NORMAL;
+    private boolean _blendingWarningLogged;
 
     @Nullable
     private Area _clip;
@@ -751,6 +752,12 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
     @Override
     public void paintIsolated(Rectangle bounds, Runnable painter) {
+        if (_writer.isPdfX()) {
+            // neither transparency nor blending is allowed
+            painter.run();
+            return;
+        }
+
         PdfContentByte page = _currentPage;
         Color fillColor = _fillColor;
         Color strokeColor = _strokeColor;
@@ -762,9 +769,7 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
         PdfTemplate group = page.createTemplate((float) box.getWidth(), (float) box.getHeight());
         group.setBoundingBox(new org.openpdf.text.Rectangle(
                 (float) box.getMinX(), (float) box.getMinY(), (float) box.getMaxX(), (float) box.getMaxY()));
-        PdfTransparencyGroup transparency = new PdfTransparencyGroup();
-        transparency.setIsolated(true);
-        group.setGroup(transparency);
+        group.setGroup(isolatedGroup());
 
         try {
             _currentPage = group;
@@ -784,12 +789,36 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
             _clip = clip;
         }
 
+        // Set the opacity explicitly: setClip() could have reset it
+        PdfGState gs = new PdfGState();
+        gs.setBlendMode(PdfGState.BM_NORMAL);
+        gs.setFillOpacity(opacity);
+        page.saveState();
+        page.setGState(gs);
         page.addTemplate(group, 0, 0);
+        page.restoreState();
+    }
+
+    private static PdfTransparencyGroup isolatedGroup() {
+        PdfTransparencyGroup group = new PdfTransparencyGroup();
+        group.setIsolated(true);
+        return group;
+    }
+
+    private boolean isBlending() {
+        return !PdfGState.BM_NORMAL.equals(_blendMode);
     }
 
     @Override
     public void setBlendMode(IdentValue blendMode) {
         PdfName pdfBlendMode = blendMode == IdentValue.MULTIPLY ? PdfGState.BM_MULTIPLY : PdfGState.BM_NORMAL;
+        if (_writer.isPdfX() && !PdfGState.BM_NORMAL.equals(pdfBlendMode)) {
+            if (!_blendingWarningLogged) {
+                XRLog.render(Level.WARNING, "Ignoring background-blend-mode: blending is not supported in PDF/A and PDF/X documents");
+                _blendingWarningLogged = true;
+            }
+            return;
+        }
         if (!pdfBlendMode.equals(_blendMode)) {
             PdfGState gs = new PdfGState();
             gs.setBlendMode(pdfBlendMode);
@@ -1287,6 +1316,10 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
         float width = image.getWidth() / _dotsPerPoint;
         float height = image.getHeight() / _dotsPerPoint;
         PdfTemplate template = _currentPage.createTemplate(width, height);
+        if (isBlending()) {
+            // blend the image as a whole, not its shapes with each other
+            template.setGroup(isolatedGroup());
+        }
         Graphics2D g = template.createGraphicsShapes(width, height);
         try {
             g.scale(1 / _dotsPerPoint, 1 / _dotsPerPoint);
@@ -1337,9 +1370,25 @@ public class ITextOutputDevice extends AbstractOutputDevice<FSImage, ITextFSFont
 
         double[] mx = new double[6];
         transform.getMatrix(mx);
-        _currentPage.restoreState();
-        _currentPage.addTemplate(page, (float) mx[0], (float) mx[1], (float) mx[2], (float) mx[3], (float) mx[4], (float) mx[5]);
+        PdfTemplate template = page;
+        if (isBlending()) {
+            // blend the page as a whole, not its shapes with each other
+            template = _currentPage.createTemplate(page.getWidth(), page.getHeight());
+            template.setGroup(isolatedGroup());
+            template.addTemplate(page, 0, 0);
+        }
+
         _currentPage.saveState();
+        // The imported page expects the default graphics state, but should respect the current clip and blend mode
+        _currentPage.setGrayFill(0);
+        _currentPage.setGrayStroke(0);
+        _currentPage.setLineWidth(1);
+        _currentPage.setLineCap(PdfContentByte.LINE_CAP_BUTT);
+        _currentPage.setLineJoin(PdfContentByte.LINE_JOIN_MITER);
+        _currentPage.setMiterLimit(10);
+        _currentPage.setLineDash(0);
+        _currentPage.addTemplate(template, (float) mx[0], (float) mx[1], (float) mx[2], (float) mx[3], (float) mx[4], (float) mx[5]);
+        _currentPage.restoreState();
     }
 
     public PdfReader getReader(URI uri) throws IOException {

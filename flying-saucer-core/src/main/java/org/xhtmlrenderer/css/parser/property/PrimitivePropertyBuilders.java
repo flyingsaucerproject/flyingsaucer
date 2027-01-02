@@ -709,6 +709,8 @@ public class PrimitivePropertyBuilders {
                     } else {
                         return createTwoValueResponse(CSSName.BACKGROUND_SIZE, first, first, origin, important);
                     }
+                } else if (((PropertyValue) first).getFloatValue() < 0.0f) {
+                    throw new CSSParseException(cssName + " values cannot be negative", -1);
                 } else {
                     return createTwoValueResponse(CSSName.BACKGROUND_SIZE, first, new PropertyValue(AUTO), origin, important);
                 }
