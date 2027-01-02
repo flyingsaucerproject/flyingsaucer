@@ -216,7 +216,14 @@ public class RootPanel extends JPanel implements Scrollable, UserInterface, FSCa
         getSharedContext().getTextRenderer().setup(fontContext);
         final Box rb = getRootBox();
         Layer rootLayer = rb == null ? null : rb.getLayer();
-        return getSharedContext().newRenderingContextInstance(new Java2DOutputDevice(g), fontContext, rootLayer, 0);
+        return getSharedContext().newRenderingContextInstance(createOutputDevice(g), fontContext, rootLayer, 0);
+    }
+
+    /**
+     * Override to paint with a customized output device.
+     */
+    protected Java2DOutputDevice createOutputDevice(Graphics2D g) {
+        return new Java2DOutputDevice(g);
     }
 
     protected LayoutContext newLayoutContext(Graphics2D g) {

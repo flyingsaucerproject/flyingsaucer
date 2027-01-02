@@ -7,7 +7,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
-import org.xhtmlrenderer.render.RenderingContext;
 import org.xhtmlrenderer.simple.Graphics2DRenderer;
 import org.xhtmlrenderer.simple.XHTMLPanel;
 
@@ -210,9 +209,8 @@ class BackgroundLayersTest {
     private static BufferedImage renderWithDevice(String page, boolean directBlending, AtomicInteger groups) {
         XHTMLPanel panel = new XHTMLPanel() {
             @Override
-            public RenderingContext newRenderingContext(Graphics2D g) {
-                RenderingContext c = super.newRenderingContext(g);
-                return getSharedContext().newRenderingContextInstance(new Java2DOutputDevice(g) {
+            protected Java2DOutputDevice createOutputDevice(Graphics2D g) {
+                return new Java2DOutputDevice(g) {
                     @Override
                     public boolean supportsDirectBlending() {
                         return directBlending;
@@ -223,7 +221,7 @@ class BackgroundLayersTest {
                         groups.incrementAndGet();
                         super.paintIsolated(bounds, painter);
                     }
-                }, c.getFontContext(), getRootLayer(), 0);
+                };
             }
         };
         panel.setInteractive(false);
