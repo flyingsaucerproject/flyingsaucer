@@ -51,6 +51,19 @@ class AttributeConditionTest {
         assertThat(createAttributeMatchesListCondition(null, "data-tags", " ").matches(node, attRes, treeRes)).isFalse();
     }
 
+    @Test
+    void listConditionMatchesOrdinarySpaceSeparatedWords() {
+        when(attRes.getAttributeValue(node, null, "data-tags")).thenReturn("  alpha beta  gamma ");
+
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", "alpha").matches(node, attRes, treeRes)).isTrue();
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", "beta").matches(node, attRes, treeRes)).isTrue();
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", "gamma").matches(node, attRes, treeRes)).isTrue();
+
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", "alpha beta").matches(node, attRes, treeRes)).isFalse();
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", "alp").matches(node, attRes, treeRes)).isFalse();
+        assertThat(createAttributeMatchesListCondition(null, "data-tags", " ").matches(node, attRes, treeRes)).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource({
         "foobar, foo, true",
