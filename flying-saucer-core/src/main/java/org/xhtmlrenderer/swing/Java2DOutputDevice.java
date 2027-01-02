@@ -21,6 +21,7 @@ package org.xhtmlrenderer.swing;
 
 import com.google.errorprone.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
+import org.xhtmlrenderer.css.constants.IdentValue;
 import org.xhtmlrenderer.css.parser.FSColor;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
 import org.xhtmlrenderer.css.style.derived.FSLinearGradient;
@@ -47,12 +48,19 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.GlyphVector;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
+import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
+import static org.xhtmlrenderer.css.constants.IdentValue.MULTIPLY;
+
 public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFont> {
-    private final Graphics2D _graphics;
+    private static final int MAX_GROUP_PIXELS = 4 * 1024 * 1024;
+
+    /** Temporarily replaced while painting an isolated group */
+    private Graphics2D _graphics;
 
     public Java2DOutputDevice(Graphics2D graphics) {
         _graphics = graphics;
@@ -208,6 +216,58 @@ public class Java2DOutputDevice extends AbstractOutputDevice<AWTFSImage, AWTFSFo
         );
 	}
 
+
+    @Override
+    public void paintIsolated(Rectangle bounds, Runnable painter) {
+        Shape clip = _graphics.getClip();
+        AffineTransform transform = _graphics.getTransform();
+
+        // in device pixels, to keep the quality on HiDPI screens
+        Rectangle visibleBounds = clip == null ? bounds : bounds.intersection(clip.getBounds());
+        Rectangle deviceBounds = transform.createTransformedShape(visibleBounds).getBounds();
+        if (visibleBounds.isEmpty() || deviceBounds.isEmpty()) {
+            return;
+        }
+
+        // Without a clip, the element can be much bigger than the drawing surface. Paint it by parts to save memory.
+        int bandHeight = Math.max(1, MAX_GROUP_PIXELS / deviceBounds.width);
+        int bottom = deviceBounds.y + deviceBounds.height;
+        for (int y = deviceBounds.y; y < bottom; y += bandHeight) {
+            paintGroup(new Rectangle(deviceBounds.x, y, deviceBounds.width, Math.min(bandHeight, bottom - y)), painter);
+        }
+    }
+
+    private void paintGroup(Rectangle deviceBounds, Runnable painter) {
+        Graphics2D target = _graphics;
+        AffineTransform transform = target.getTransform();
+
+        BufferedImage group = new BufferedImage(deviceBounds.width, deviceBounds.height, TYPE_INT_ARGB);
+        Graphics2D groupGraphics = group.createGraphics();
+        try {
+            groupGraphics.setRenderingHints(target.getRenderingHints());
+            groupGraphics.translate(-deviceBounds.x, -deviceBounds.y);
+            groupGraphics.transform(transform);
+            groupGraphics.setClip(target.getClip());
+            _graphics = groupGraphics;
+            painter.run();
+        } finally {
+            _graphics = target;
+            groupGraphics.dispose();
+        }
+
+        target.setTransform(new AffineTransform());
+        target.drawImage(group, deviceBounds.x, deviceBounds.y, null);
+        target.setTransform(transform);
+    }
+
+    @Override
+    public void setBlendMode(IdentValue blendMode) {
+        if (blendMode == MULTIPLY) {
+            _graphics.setComposite(MultiplyComposite.INSTANCE);
+        } else if (_graphics.getComposite() == MultiplyComposite.INSTANCE) {
+            _graphics.setComposite(AlphaComposite.SrcOver);
+        }
+    }
 
     @Override
     public void setColor(FSColor color) {

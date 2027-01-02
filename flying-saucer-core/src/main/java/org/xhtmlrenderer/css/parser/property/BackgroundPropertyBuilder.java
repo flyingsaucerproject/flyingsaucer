@@ -30,10 +30,13 @@ import org.xhtmlrenderer.css.sheet.StylesheetInfo.Origin;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
+
+import static org.xhtmlrenderer.css.constants.IdentValue.TRANSPARENT;
 
 public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
     // [<'background-color'> || <'background-image'> || <'background-repeat'> ||
-    // <'background-attachment'> || <'background-position'>] | inherit
+    // <'background-attachment'> || <'background-position'>]# | inherit
     private static final CSSName[] ALL = {
         CSSName.BACKGROUND_COLOR, CSSName.BACKGROUND_IMAGE, CSSName.BACKGROUND_REPEAT,
         CSSName.BACKGROUND_ATTACHMENT, CSSName.BACKGROUND_POSITION };
@@ -60,6 +63,45 @@ public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
             return result;
         }
 
+        List<List<PropertyValue>> layers = LayeredPropertyBuilder.splitLayers(values);
+        if (layers.size() == 1) {
+            return buildLayer(layers.get(0), origin, important);
+        }
+
+        if (layers.subList(0, layers.size() - 1).stream().flatMap(List::stream).anyMatch(this::isColor)) {
+            throw new CSSParseException("A background-color is allowed only in the last layer", -1);
+        }
+
+        List<List<PropertyDeclaration>> declarations = layers.stream()
+                .map(layer -> buildLayer(layer, origin, important))
+                .toList();
+        return IntStream.range(0, ALL.length)
+                .mapToObj(i -> new PropertyDeclaration(ALL[i], joinLayers(ALL[i], i, declarations), important, origin))
+                .toList();
+    }
+
+    private boolean isColor(PropertyValue value) {
+        return switch (value.getPrimitiveType()) {
+            case CSSPrimitiveValue.CSS_RGBCOLOR -> true;
+            case CSSPrimitiveValue.CSS_IDENT -> Conversions.getColor(value.getStringValue()) != null ||
+                IdentValue.valueOf(value.getStringValue()) == TRANSPARENT;
+            default -> false;
+        };
+    }
+
+    private PropertyValue joinLayers(CSSName property, int index, List<List<PropertyDeclaration>> layers) {
+        List<PropertyValue> values = layers.stream()
+                .map(layer -> (PropertyValue) layer.get(index).getValue())
+                .toList();
+        return property == CSSName.BACKGROUND_COLOR ?
+            values.get(values.size() - 1) :
+            LayeredPropertyBuilder.joinLayers(values);
+    }
+
+    /**
+     * @return declarations in the same order as in {@link #ALL}
+     */
+    private List<PropertyDeclaration> buildLayer(List<PropertyValue> values, Origin origin, boolean important) {
         PropertyDeclaration backgroundColor = null;
         PropertyDeclaration backgroundImage = null;
         PropertyDeclaration backgroundRepeat = null;
@@ -67,7 +109,7 @@ public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
         PropertyDeclaration backgroundPosition = null;
 
         for (int i = 0; i < values.size(); i++) {
-            PropertyValue value = (PropertyValue)values.get(i);
+            PropertyValue value = values.get(i);
             checkInheritAllowed(value, false);
 
             boolean processingBackgroundPosition = false;
@@ -151,7 +193,7 @@ public class BackgroundPropertyBuilder extends AbstractPropertyBuilder {
                 List<PropertyValue> v = new ArrayList<>(2);
                 v.add(value);
                 if (i < values.size() - 1) {
-                    PropertyValue next = (PropertyValue)values.get(i+1);
+                    PropertyValue next = values.get(i+1);
                     if (isAppliesToBackgroundPosition(next)) {
                         v.add(next);
                         i++;

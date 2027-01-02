@@ -104,6 +104,7 @@ import static org.xhtmlrenderer.css.constants.IdentValue.MANUAL;
 import static org.xhtmlrenderer.css.constants.IdentValue.MEDIUM;
 import static org.xhtmlrenderer.css.constants.IdentValue.MIDDLE;
 import static org.xhtmlrenderer.css.constants.IdentValue.MOVE;
+import static org.xhtmlrenderer.css.constants.IdentValue.MULTIPLY;
 import static org.xhtmlrenderer.css.constants.IdentValue.NE_RESIZE;
 import static org.xhtmlrenderer.css.constants.IdentValue.NONE;
 import static org.xhtmlrenderer.css.constants.IdentValue.NORMAL;
@@ -644,6 +645,16 @@ public class PrimitivePropertyBuilders {
     public static class BackgroundColor extends GenericColor {
     }
 
+    public static class BackgroundBlendMode extends SingleIdent {
+        // other standard modes are not supported
+        private static final BitSet ALLOWED = setFor(NORMAL, MULTIPLY);
+
+        @Override
+        protected BitSet getAllowed() {
+            return ALLOWED;
+        }
+    }
+
     public static class BackgroundImage extends GenericURIWithNone {
         @Override
         public List<PropertyDeclaration> buildDeclarations(
@@ -698,6 +709,8 @@ public class PrimitivePropertyBuilders {
                     } else {
                         return createTwoValueResponse(CSSName.BACKGROUND_SIZE, first, first, origin, important);
                     }
+                } else if (((PropertyValue) first).getFloatValue() < 0.0f) {
+                    throw new CSSParseException(cssName + " values cannot be negative", -1);
                 } else {
                     return createTwoValueResponse(CSSName.BACKGROUND_SIZE, first, new PropertyValue(AUTO), origin, important);
                 }
