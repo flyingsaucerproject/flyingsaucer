@@ -79,9 +79,9 @@ public abstract class CounterPropertyBuilder extends AbstractPropertyBuilder {
                             checkNumberIsInteger(cssName, next);
 
                             cValue = (int)next.getFloatValue();
-                        }
 
-                        i++;
+                            i++;
+                        }
                     }
                     result.add(new CounterData(name, cValue));
                 } else {
