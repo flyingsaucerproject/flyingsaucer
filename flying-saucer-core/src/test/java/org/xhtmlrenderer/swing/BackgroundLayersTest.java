@@ -4,9 +4,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.xhtmlrenderer.css.parser.FSRGBColor;
+import org.xhtmlrenderer.render.RenderingContext;
 import org.xhtmlrenderer.simple.Graphics2DRenderer;
+import org.xhtmlrenderer.simple.XHTMLPanel;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
@@ -151,6 +154,92 @@ class BackgroundLayersTest {
         BufferedImage image = render("width: 10px", "width: 10px; background-color: lime", "background-image: none, none");
 
         assertThat(color(image, 35, 5)).isEqualTo(GREEN);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "background-color: rgb(128, 64, 32)               | 0",
+        "background-color: rgb(128, 64, 32); width: 0     | 0",
+        "background-color: rgb(128, 64, 32); opacity: 0.5 | 1",
+        "background-color: rgba(128, 64, 32, 0.5)         | 1",
+        "background-color: transparent                    | 1",
+    })
+    void directBlendingIsUsedOnlyOverOpaqueColor(String css, int expectedGroups) throws IOException {
+        String page = createBlendedPage(css);
+        AtomicInteger groups = new AtomicInteger();
+
+        BufferedImage direct = renderWithDevice(page, true, groups);
+        assertThat(groups).hasValue(expectedGroups);
+
+        BufferedImage isolated = renderWithDevice(page, false, groups);
+        assertThat(pixels(direct)).isEqualTo(pixels(isolated));
+    }
+
+    /**
+     * Edges of rounded corners are semi-transparent because of antialiasing, so they are blended with the content behind
+     */
+    @Test
+    void directBlendingAffectsOnlyEdgesOfRoundedCorners() throws IOException {
+        String page = createBlendedPage("background-color: rgb(128, 64, 32); border-radius: 15px");
+
+        BufferedImage direct = renderWithDevice(page, true, new AtomicInteger());
+        BufferedImage isolated = renderWithDevice(page, false, new AtomicInteger());
+
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
+                if (!isOnRoundedEdge(x, y, 15)) {
+                    assertThat(color(direct, x, y)).as("pixel %s,%s", x, y).isEqualTo(color(isolated, x, y));
+                }
+            }
+        }
+    }
+
+    private static boolean isOnRoundedEdge(int x, int y, int radius) {
+        double dx = radius - Math.min(x + 0.5, SIZE - x - 0.5);
+        double dy = radius - Math.min(y + 0.5, SIZE - y - 0.5);
+        return dx > 0 && dy > 0 && Math.abs(Math.hypot(dx, dy) - radius) < 1;
+    }
+
+    private String createBlendedPage(String css) throws IOException {
+        return createPage("""
+            background-image: url(brown.png), linear-gradient(to right, white, blue);
+            background-blend-mode: multiply;
+            """ + css, "background-color: lime", "");
+    }
+
+    private static BufferedImage renderWithDevice(String page, boolean directBlending, AtomicInteger groups) {
+        XHTMLPanel panel = new XHTMLPanel() {
+            @Override
+            public RenderingContext newRenderingContext(Graphics2D g) {
+                RenderingContext c = super.newRenderingContext(g);
+                return getSharedContext().newRenderingContextInstance(new Java2DOutputDevice(g) {
+                    @Override
+                    public boolean supportsDirectBlending() {
+                        return directBlending;
+                    }
+
+                    @Override
+                    public void paintIsolated(Rectangle bounds, Runnable painter) {
+                        groups.incrementAndGet();
+                        super.paintIsolated(bounds, painter);
+                    }
+                }, c.getFontContext(), getRootLayer(), 0);
+            }
+        };
+        panel.setInteractive(false);
+        panel.setSize(SIZE, SIZE);
+        panel.setDocument(page);
+        BufferedImage image = new BufferedImage(SIZE, SIZE, TYPE_INT_RGB);
+        withGraphics(image, g -> {
+            g.setClip(0, 0, SIZE, SIZE);
+            panel.doDocumentLayout(g);
+            panel.paintComponent(g);
+        });
+        return image;
+    }
+
+    private static int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, SIZE, SIZE, null, 0, SIZE);
     }
 
     @Test

@@ -257,6 +257,10 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
                 borderBounds.intersect(new Area(oldclip));
             }
 
+            if (borderBounds.isEmpty()) {
+                return;
+            }
+
             if (hasColor) {
                 setColor(backgroundColor);
                 fill(borderBounds);
@@ -275,11 +279,18 @@ public abstract class AbstractOutputDevice<T extends FSImage, FontType extends F
         // Opacity is applied to the whole background: lower layers should not show through the upper ones
         boolean translucent = style.getOpacity() < 1 && layers.size() + (hasColor ? 1 : 0) > 1;
 
-        if (blended || translucent) {
+        // An opaque color hides everything behind the element, so there is nothing to isolate the layers from
+        boolean direct = supportsDirectBlending() && style.getOpacity() >= 1 && isOpaque(backgroundColor);
+
+        if (translucent || blended && !direct) {
             paintIsolated(backgroundBounds, painter);
         } else {
             painter.run();
         }
+    }
+
+    private static boolean isOpaque(@Nullable FSColor color) {
+        return color instanceof FSRGBColor rgb && rgb.getAlpha() >= 1;
     }
 
     private void paintBackgroundLayer(

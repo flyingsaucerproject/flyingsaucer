@@ -119,8 +119,20 @@ public interface OutputDevice<T extends FSImage, FontType extends FSFont> {
     }
 
     /**
+     * Whether {@link #setBlendMode(IdentValue)} can also be used outside of {@link #paintIsolated(Rectangle, Runnable)}.
+     * If yes, a background with an opaque color is painted directly, without an isolated group:
+     * nothing behind the element is visible through such a color anyway.
+     * <p>
+     * Useful for devices that blend quickly (e.g. on GPU), but for which an intermediate image is expensive.
+     */
+    default boolean supportsDirectBlending() {
+        return false;
+    }
+
+    /**
      * Sets how the following images and gradients are blended with what's already painted in the current group,
-     * until the clip is changed. To be used only inside {@link #paintIsolated(Rectangle, Runnable)}.
+     * until the clip is changed. To be used only inside {@link #paintIsolated(Rectangle, Runnable)},
+     * unless the device {@link #supportsDirectBlending() supports direct blending}.
      * Output devices that don't support blending ignore it.
      *
      * @param blendMode a value of "background-blend-mode"
